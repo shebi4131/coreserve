@@ -77,6 +77,18 @@ const entitySchema = {
         postalCode: siteConfig.address.postcode,
         addressCountry: siteConfig.address.country,
       },
+      location: {
+        "@type": "Place",
+        name: `${siteConfig.name} trading address`,
+        address: {
+          "@type": "PostalAddress",
+          streetAddress: siteConfig.tradingAddress.street,
+          addressLocality: siteConfig.tradingAddress.locality,
+          addressRegion: siteConfig.tradingAddress.region,
+          postalCode: siteConfig.tradingAddress.postcode,
+          addressCountry: siteConfig.tradingAddress.country,
+        },
+      },
       contactPoint: {
         "@type": "ContactPoint",
         telephone: siteConfig.phoneInternational,

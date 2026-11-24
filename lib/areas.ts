@@ -19,7 +19,7 @@ export const serviceAreas: readonly ServiceArea[] = [
     region: "Lancashire",
     eyebrow: "Preston and Lancashire coverage",
     summary: "Professional cleaning for homes, landlords, agents and workplaces in Preston and nearby Lancashire towns.",
-    introduction: "We coordinate Preston enquiries around the property, access, required date and the right team for the job. From one-off domestic cleans to planned commercial work, the scope and availability are confirmed before booking.",
+    introduction: "Our trading office is at 131 Bootle Street, Preston, PR1 5NS. We coordinate Preston enquiries around the property, access, required date and the right team for the job. From one-off domestic cleans to planned commercial work, the scope and availability are confirmed before booking.",
     locations: [
       { name: "Preston city centre", postcode: "PR1" }, { name: "Fulwood", postcode: "PR2" },
       { name: "Ribbleton", postcode: "PR2" }, { name: "Penwortham", postcode: "PR1" },

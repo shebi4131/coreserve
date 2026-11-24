@@ -48,7 +48,8 @@ export async function Footer() {
             <h2>Contact</h2>
             <nav aria-label="Contact details">
               <a href={siteConfig.phoneHref}>{siteConfig.phoneDisplay}</a>
-              <span>{siteConfig.address.street}, {siteConfig.address.locality}, {siteConfig.address.postcode}</span>
+              <span><small>Trading address</small>{siteConfig.tradingAddress.street}, {siteConfig.tradingAddress.locality}, {siteConfig.tradingAddress.postcode}</span>
+              <span><small>Registered address</small>{siteConfig.address.street}, {siteConfig.address.locality}, {siteConfig.address.postcode}</span>
               <span>{siteConfig.coverage.short}</span>
               {siteConfig.businessHours ? <span>{siteConfig.businessHours}</span> : null}
             </nav>

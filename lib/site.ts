@@ -14,6 +14,7 @@ export const siteConfig = {
     whatsapp: "https://wa.me/443301119592",
     trustpilot: "https://uk.trustpilot.com/review/coreservegroup.co.uk",
   },
+  // Registered business address (legal address; matches the Google Business Profile).
   address: {
     street: "124 Colne Road",
     locality: "Burnley",
@@ -21,7 +22,17 @@ export const siteConfig = {
     postcode: "BB10 1LP",
     country: "GB",
   },
+  // Trading address (where the business operates day to day).
+  tradingAddress: {
+    street: "131 Bootle Street",
+    locality: "Preston",
+    region: "Lancashire",
+    postcode: "PR1 5NS",
+    country: "GB",
+  },
   maps: {
+    tradingEmbed: "https://www.google.com/maps?q=131%20Bootle%20Street%2C%20Preston%2C%20PR1%205NS&output=embed",
+    tradingDirections: "https://www.google.com/maps/dir/?api=1&destination=131%20Bootle%20Street%2C%20Preston%2C%20PR1%205NS",
     embed: "https://www.google.com/maps?q=124%20Colne%20Road%2C%20Burnley%2C%20England%2C%20BB10%201LP&output=embed",
     directions: "https://www.google.com/maps/dir/?api=1&destination=124%20Colne%20Road%2C%20Burnley%2C%20England%2C%20BB10%201LP",
     businessProfile: "https://www.google.com/maps?cid=6558488210160048976",
