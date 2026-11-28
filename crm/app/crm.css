@@ -150,24 +150,23 @@ label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;
 .sidebar nav{display:flex;flex-direction:column;gap:14px}
 .nav-group{display:flex;flex-direction:column;gap:2px}
 .nav-label{padding:0 12px 4px;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#6f8ba6;white-space:nowrap}
-.sidebar nav a,.sidebar-bottom>a,.signout,.collapse-toggle{position:relative;display:flex;align-items:center;gap:12px;min-height:40px;padding:9px 12px;border:0;border-radius:10px;background:transparent;color:#bfd0df;font-size:14px;font-weight:600;text-align:left;white-space:nowrap;transition:background .15s,color .15s}
-.sidebar nav a:hover,.sidebar-bottom>a:hover,.signout:hover,.collapse-toggle:hover{background:#ffffff10;color:#fff}
+.sidebar nav a,.sidebar-bottom>a,.signout{position:relative;display:flex;align-items:center;gap:12px;min-height:40px;padding:9px 12px;border:0;border-radius:10px;background:transparent;color:#bfd0df;font-size:14px;font-weight:600;text-align:left;white-space:nowrap;transition:background .15s,color .15s}
+.sidebar nav a:hover,.sidebar-bottom>a:hover,.signout:hover{background:#ffffff10;color:#fff}
 .sidebar nav a.active,.sidebar-bottom>a.active{background:linear-gradient(90deg,#ffffff1c,#ffffff0d);color:#fff}
 .sidebar nav a.active::before,.sidebar-bottom>a.active::before{content:'';position:absolute;left:-14px;top:8px;bottom:8px;width:4px;border-radius:0 4px 4px 0;background:var(--teal-500)}
 .sidebar nav a.active svg{color:#7fdacd}
 .sidebar-bottom{display:flex;flex-direction:column;gap:2px;margin-top:auto;padding-top:14px;border-top:1px solid #ffffff12}
-.signout,.collapse-toggle{width:100%}
-.collapse-toggle{color:#93abc1}
+.signout{width:100%}
 .sidebar-backdrop{display:none}
 
 /* Collapsed (desktop) */
 .workspace.collapsed .sidebar{width:var(--sidebar-collapsed);padding-inline:12px}
-.workspace.collapsed .sidebar-top{justify-content:center;padding-inline:0}
+.workspace.collapsed .sidebar-top{flex-direction:column;justify-content:center;gap:12px;padding-inline:0}
 .workspace.collapsed .brand-full,.workspace.collapsed .workspace-name>div,.workspace.collapsed .nav-label{display:none}
 .workspace.collapsed .brand-mark{display:block}
 .workspace.collapsed .workspace-name{justify-content:center;padding:8px}
 .workspace.collapsed .nav-text{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.workspace.collapsed .sidebar nav a,.workspace.collapsed .sidebar-bottom>a,.workspace.collapsed .signout,.workspace.collapsed .collapse-toggle{justify-content:center;padding-inline:0}
+.workspace.collapsed .sidebar nav a,.workspace.collapsed .sidebar-bottom>a,.workspace.collapsed .signout{justify-content:center;padding-inline:0}
 .workspace.collapsed .sidebar nav a.active::before{left:-12px}
 .workspace.collapsed .nav-group+.nav-group{border-top:1px solid #ffffff10;padding-top:12px}
 .workspace.collapsed .workspace-main{margin-left:var(--sidebar-collapsed)}
@@ -647,7 +646,7 @@ dl.record-detail dd{margin:0;overflow-wrap:anywhere}
   .workspace.collapsed .nav-text{position:static;width:auto;height:auto;clip-path:none}
   .workspace.collapsed .sidebar nav a,.workspace.collapsed .sidebar-bottom>a,.workspace.collapsed .signout{justify-content:flex-start;padding-inline:12px}
   .sidebar-close{display:inline-flex}
-  .collapse-toggle{display:none}
+  .sidebar-toggle{display:none}
   .sidebar-backdrop{display:block;position:fixed;inset:0;z-index:35;background:rgba(4,31,57,.45);backdrop-filter:blur(2px);animation:fade .15s ease}
   .workspace-main,.workspace.collapsed .workspace-main{margin-left:0}
   .mobile-toggle{display:inline-flex}
@@ -665,7 +664,7 @@ dl.record-detail dd{margin:0;overflow-wrap:anywhere}
   .auth-page{grid-template-columns:1fr}
   .auth-story{display:none}
   .auth-main{justify-content:flex-start;padding:32px 20px}
-  .user-chip span{display:none}
+  .user-chip span,.user-chip>svg{display:none}
   .user-chip{padding:3px;border-radius:50%}
 }
 @media (max-width:640px){
@@ -722,3 +721,30 @@ dl.record-detail dd{margin:0;overflow-wrap:anywhere}
 .dash-body>.dashboard-quiet{flex:1;flex-direction:column;justify-content:center;text-align:center;padding:24px 0}
 .status-chips{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}
 .status-chips button{flex-shrink:0}
+
+/* Sidebar collapse: a small, quiet control beside the logo */
+.sidebar-toggle{display:grid;place-items:center;width:30px;height:30px;flex-shrink:0;border:1px solid #ffffff1f;border-radius:9px;background:#ffffff0d;color:#a9c0d4;transition:background .15s,color .15s,border-color .15s}
+.sidebar-toggle:hover{background:#ffffff1f;border-color:#ffffff33;color:#fff}
+
+/* Account menu (top right) */
+.user-menu{position:relative}
+.user-chip{cursor:pointer;font:inherit;color:inherit}
+.user-chip>svg{color:var(--muted);transition:transform .15s}
+.user-chip.open{border-color:var(--border-strong);box-shadow:var(--shadow-sm)}
+.user-chip.open>svg{transform:rotate(180deg)}
+.user-dropdown{position:absolute;right:0;top:calc(100% + 8px);z-index:60;width:260px;padding:6px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);box-shadow:var(--shadow-md);animation:menu-in .14s ease}
+.user-dropdown-head{display:flex;align-items:center;gap:10px;padding:10px 10px 12px;margin-bottom:6px;border-bottom:1px solid var(--border)}
+.user-dropdown-head>div{min-width:0}
+.user-dropdown-head strong{display:block;font-size:14px}
+.user-dropdown-head small{display:block;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.user-dropdown a,.user-dropdown button{display:flex;align-items:center;gap:10px;width:100%;padding:10px;border:0;border-radius:8px;background:transparent;color:var(--text);font-size:14px;font-weight:600;text-align:left}
+.user-dropdown a:hover,.user-dropdown button:hover,.user-dropdown a:focus-visible,.user-dropdown button:focus-visible{background:var(--surface-2)}
+.user-dropdown svg{color:var(--muted)}
+.user-dropdown .danger-item{color:var(--danger)}
+.user-dropdown .danger-item svg{color:var(--danger)}
+.user-dropdown .danger-item:hover{background:var(--danger-bg)}
+@keyframes menu-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+
+/* Table cells with a note and a link */
+.cell-note{display:block;color:var(--text-2)}
+.cell-link{margin-top:6px;font-size:13px}

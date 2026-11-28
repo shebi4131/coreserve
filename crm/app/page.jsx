@@ -1,2 +1,2 @@
-import Workspace from '../components/LiveWorkspace';
-export default function Page() { return <Workspace />; }
+// Rendered by the persistent workspace in app/layout.jsx.
+export default function Page() { return null; }

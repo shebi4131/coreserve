@@ -1,5 +1,5 @@
 'use client';
-import {useEffect, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import Link from 'next/link';
 import {usePathname, useRouter} from 'next/navigation';
 import {api, API_ORIGIN} from '../lib/api';
@@ -24,8 +24,8 @@ const stages = ['Unassigned', 'Assigned', 'In progress', 'Awaiting review', 'Com
 const today = () => new Date().toLocaleDateString('en-CA', {timeZone: 'Europe/London'});
 const navGroups = [
   ['Overview', ['dashboard']],
-  ['1 · Win the work', ['enquiries', 'customers', 'properties']],
-  ['2 · Plan & deliver', ['jobs', 'schedule', 'tracker', 'locations']],
+  ['1 · Plan & deliver', ['jobs', 'schedule', 'tracker', 'locations']],
+  ['2 · Clients & job history', ['enquiries', 'customers', 'properties']],
   ['3 · Team & partners', ['cleaners', 'team', 'agents']],
   ['4 · Review & admin', ['reports', 'catalog', 'access', 'settings']],
 ];
@@ -77,7 +77,8 @@ export default function LiveWorkspace() {
   const segments = pathname.split('/').filter(Boolean), page = segments[0] || 'dashboard';
   const [user, setUser] = useState(null), [state, setState] = useState(empty), [ready, setReady] = useState(false), [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(''), [error, setError] = useState(''), [drawer, setDrawer] = useState(null);
-  const [query, setQuery] = useState(''), [filter, setFilter] = useState('All jobs'), [menu, setMenu] = useState(false), [collapsed, setCollapsed] = useState(false);
+  const [query, setQuery] = useState(''), [filter, setFilter] = useState('All jobs'), [menu, setMenu] = useState(false), [collapsed, setCollapsed] = useState(false), [userMenu, setUserMenu] = useState(false);
+  const userMenuRef = useRef(null), firstPath = useRef(true);
   const [jobId, setJobId] = useState(''), [date, setDate] = useState(today()), [resetToken, setResetToken] = useState('');
   const notify = useToast(), tracking = useTracking();
   const canReview = has(user, 'jobs.review');
@@ -95,8 +96,18 @@ export default function LiveWorkspace() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     setJobId(params.get('id') || ''); setResetToken(params.get('token') || '');
-    setQuery(''); setFilter('All jobs'); setMenu(false);
+    setQuery(''); setFilter('All jobs'); setMenu(false); setUserMenu(false);
+    // Keep records fresh when moving between pages, quietly in the background (no loading screen).
+    if (firstPath.current) { firstPath.current = false; return; }
+    refresh().catch(() => {});
   }, [pathname]);
+  useEffect(() => {
+    if (!userMenu) return;
+    const onClick = e => { if (!userMenuRef.current?.contains(e.target)) setUserMenu(false); };
+    const onKey = e => { if (e.key === 'Escape') { setUserMenu(false); userMenuRef.current?.querySelector('button')?.focus(); } };
+    document.addEventListener('mousedown', onClick); document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', onClick); document.removeEventListener('keydown', onKey); };
+  }, [userMenu]);
   useEffect(() => {
     if (!menu) return;
     const close = e => { if (e.key === 'Escape') setMenu(false); };
@@ -162,6 +173,7 @@ export default function LiveWorkspace() {
           <img className="brand-full" src="/brand/coreserve-logo-light.png" alt="" />
           <img className="brand-mark" src="/brand/coreserve-mark-light.png" alt="" />
         </Link>
+        <button className="sidebar-toggle" onClick={toggleCollapsed} aria-pressed={collapsed} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}><Icon name={collapsed ? 'ChevronsRight' : 'ChevronsLeft'} size={16} /></button>
         <button className="icon-button sidebar-close" aria-label="Close navigation" onClick={() => setMenu(false)}><Icon name="X" /></button>
       </div>
       <div className="workspace-name">
@@ -186,7 +198,6 @@ export default function LiveWorkspace() {
       <div className="sidebar-bottom">
         <Link href="/tour" className={page === 'tour' ? 'active' : ''} title={collapsed ? 'Workspace guide' : undefined}><Icon name="CircleHelp" size={18} /><span className="nav-text">Workspace guide</span></Link>
         <button className="signout" onClick={logout} title={collapsed ? 'Sign out' : undefined}><Icon name="LogOut" size={18} /><span className="nav-text">Sign out</span></button>
-        <button className="collapse-toggle" onClick={toggleCollapsed} aria-pressed={collapsed} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}><Icon name={collapsed ? 'PanelLeftOpen' : 'PanelLeftClose'} size={18} /><span className="nav-text">Collapse sidebar</span></button>
       </div>
     </aside>
     {menu && <div className="sidebar-backdrop" onClick={() => setMenu(false)} aria-hidden="true" />}
@@ -197,10 +208,18 @@ export default function LiveWorkspace() {
         <div className="breadcrumb"><span>Workspace</span><Icon name="ChevronRight" size={14} /><strong>{pageLabel}</strong></div>
         <div className="top-actions">
           <Link href="/notifications" className={`icon-button bell ${page === 'notifications' ? 'active' : ''}`} aria-label="Activity and notifications"><Icon name="Bell" /></Link>
-          <Link href="/settings" className="user-chip" aria-label={`My profile: ${user.name}`}>
-            <Avatar name={user.name} />
-            <span><strong>{user.name}</strong><small>{user.role}</small></span>
-          </Link>
+          <div className="user-menu" ref={userMenuRef}>
+            <button className={`user-chip${userMenu ? ' open' : ''}`} aria-haspopup="menu" aria-expanded={userMenu} aria-label={`Account menu for ${user.name}`} onClick={() => setUserMenu(!userMenu)}>
+              <Avatar name={user.name} />
+              <span><strong>{user.name}</strong><small>{user.role}</small></span>
+              <Icon name="ChevronDown" size={16} />
+            </button>
+            {userMenu && <div className="user-dropdown" role="menu">
+              <div className="user-dropdown-head"><Avatar name={user.name} /><div><strong>{user.name}</strong><small>{user.email}</small></div></div>
+              <Link role="menuitem" href="/settings" onClick={() => setUserMenu(false)}><Icon name="UserRound" size={17} />My profile</Link>
+              <button role="menuitem" className="danger-item" onClick={() => { setUserMenu(false); logout(); }}><Icon name="LogOut" size={17} />Sign out</button>
+            </div>}
+          </div>
         </div>
       </header>
 
