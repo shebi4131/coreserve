@@ -158,7 +158,7 @@ export default function OperationsDashboard({state, user, createJob, jobsTable})
           </div>
         </Panel>
 
-        {has(user, 'jobs.view') && <Panel eyebrow="Delivery" title="Jobs by status" action={<span className="pill"><BriefcaseBusiness size={15} />{statusTotal} total</span>}>
+        {has(user, 'jobs.view') && <Panel eyebrow="Delivery" title="Jobs by status" action={<Link className="text-link" href="/tracker">Live tracker <ArrowRight size={15} /></Link>}>
           {statusTotal
             ? <>
                 <div className="stacked-bar" role="img" aria-label={status.map(s => `${s.label} ${s.count}`).join(', ')}>

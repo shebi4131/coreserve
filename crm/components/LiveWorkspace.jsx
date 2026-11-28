@@ -13,6 +13,7 @@ import OperationsPage from './OperationsPage';
 import OperationsDashboard from './OperationsDashboard';
 import OperationsReports from './OperationsReports';
 import AuthScreen from './AuthScreen';
+import JobTracker from './JobTracker';
 import Pagination, {usePagination} from './Pagination';
 import {Avatar, Badge, Empty, Field, Icon, PageHeading} from './ui';
 import {JobBusinessFields, MoneyFields, readOperationForm} from './OperationFields';
@@ -23,10 +24,10 @@ const stages = ['Unassigned', 'Assigned', 'In progress', 'Awaiting review', 'Com
 const today = () => new Date().toLocaleDateString('en-CA', {timeZone: 'Europe/London'});
 const navGroups = [
   ['Overview', ['dashboard']],
-  ['Work', ['jobs', 'schedule', 'enquiries', 'evidence']],
-  ['People', ['cleaners', 'team', 'locations']],
-  ['Clients', ['customers', 'properties', 'agents']],
-  ['Insights & admin', ['reports', 'catalog', 'access', 'settings']],
+  ['1 · Win the work', ['enquiries', 'customers', 'properties']],
+  ['2 · Plan & deliver', ['jobs', 'schedule', 'tracker', 'locations']],
+  ['3 · Team & partners', ['cleaners', 'team', 'agents']],
+  ['4 · Review & admin', ['reports', 'catalog', 'access', 'settings']],
 ];
 const authPages = ['login', 'signup', 'forgot-password', 'auth'];
 
@@ -86,6 +87,7 @@ export default function LiveWorkspace() {
 
   async function refresh() { const me = await api('/me'); setUser(me.user); if (me.user) setState(await api('/state')); else setState(empty); }
   useEffect(() => { refresh().catch(e => setError(e.message)).finally(() => setReady(true)); }, []);
+  useEffect(() => { if (page === 'evidence') router.replace('/tracker'); }, [page, router]);
   useEffect(() => { try { setCollapsed(localStorage.getItem('crm.sidebar') === 'collapsed'); } catch {} }, []);
   function toggleCollapsed() { const next = !collapsed; setCollapsed(next); try { localStorage.setItem('crm.sidebar', next ? 'collapsed' : 'expanded'); } catch {} }
   useEffect(() => { if (message) { notify(message); setMessage(''); } }, [message, notify]);
@@ -364,18 +366,7 @@ export default function LiveWorkspace() {
               </article>} />
             </>}
 
-            {page === 'evidence' && <>
-              <PageHeading eyebrow="Quality & evidence" title="Photo evidence" copy="Private photo evidence attached to authorised jobs." />
-              {state.evidence.length
-                ? <PagedGrid items={state.evidence} label="photos" render={e => {
-                    const j = state.jobs.find(x => x.id === e.jobId);
-                    return <article className="panel evidence-card" key={e.id}>
-                      <img src={`${API_ORIGIN}/api/media/${e.id}`} alt={`${e.stage}: ${e.name}`} />
-                      <div className="padded"><Badge>{e.stage}</Badge><h3>{j?.title || 'Job unavailable'}</h3>{j && button('Open job', () => openJob(j), true)}</div>
-                    </article>;
-                  }} />
-                : <Empty text="No photos uploaded yet." hint="Upload before and after photos from a job's detail page." icon="Images" />}
-            </>}
+            {page === 'tracker' && <JobTracker state={state} user={user} busy={busy} refresh={refresh} onPatch={(j, changes) => run(() => api(`/records/jobs/${j.id}`, {method: 'PATCH', body: {...j, ...changes}}), 'Job updated.')} />}
 
             {page === 'locations' && <LocationBoard jobs={state.jobs} team={state.team} locations={state.locations} />}
             {page === 'reports' && <OperationsReports state={state} user={user} />}
@@ -447,7 +438,7 @@ export default function LiveWorkspace() {
             {page === 'tour' && <>
               <PageHeading eyebrow="Workspace guide" title="From first hello to job complete." copy="A practical guide to your connected pilot." />
               <div className="card-grid guide-grid">
-                {[['team', 'UserRoundCog', 'Approve your team', 'Review pending signups and assign the correct role.'], ['customers', 'ContactRound', 'Add your customers', 'Create customer and property records.'], ['jobs', 'BriefcaseBusiness', 'Plan the work', 'Create jobs, select the cleaner and supervisor, and set the date.'], ['evidence', 'Images', 'Document the finish', 'Complete checklists, upload before/after photographs and submit for review.'], ['locations', 'MapPin', 'Share during the job', 'Start an assigned job, then choose Start sharing location. Stop whenever you choose.'], ['settings', 'Settings', 'Keep your account secure', 'Change your temporary password from My Profile.']].filter(([p]) => allowed.includes(p)).map(([p, icon, title, copy], i) =>
+                {[['team', 'UserRoundCog', 'Approve your team', 'Review pending signups and assign the correct role.'], ['customers', 'ContactRound', 'Add your customers', 'Create customer and property records.'], ['jobs', 'BriefcaseBusiness', 'Plan the work', 'Create jobs, select the cleaner and supervisor, and set the date.'], ['tracker', 'Activity', 'Follow every clean live', 'See each job’s stage, who is on it, checklist progress and before/after photos.'], ['locations', 'MapPin', 'Share during the job', 'Start an assigned job, then choose Start sharing location. Stop whenever you choose.'], ['settings', 'Settings', 'Keep your account secure', 'Change your temporary password from My Profile.']].filter(([p]) => allowed.includes(p)).map(([p, icon, title, copy], i) =>
                   <article className="panel padded guide-card" key={p}><span className="guide-step">{i + 1}</span><span className="record-icon"><Icon name={icon} /></span><h2>{title}</h2><p>{copy}</p><Link className="text-link" href={`/${p}`}>Open {navItem(p)?.[1] || p} <Icon name="ArrowRight" size={15} /></Link></article>)}
               </div>
             </>}

@@ -12,7 +12,7 @@ export const permissionGroups = [
 ];
 export const permissionKeys = permissionGroups.flatMap(([,items])=>items.map(([key])=>key));
 export const has = (user,key) => !!user?.owner || (user?.permissions||[]).includes(key);
-export const pagePermission = {dashboard:'dashboard.view',jobs:'jobs.view',schedule:'jobs.view',team:'team.view',customers:'customers.view',properties:'properties.view',enquiries:'enquiries.view',evidence:'evidence.view',locations:'locations.view',reports:'reports.view',cleaners:'cleaners.view',agents:'agents.view',catalog:'catalog.view',access:'roles.manage'};
+export const pagePermission = {dashboard:'dashboard.view',jobs:'jobs.view',schedule:'jobs.view',team:'team.view',customers:'customers.view',properties:'properties.view',enquiries:'enquiries.view',evidence:'evidence.view',tracker:'jobs.view',locations:'locations.view',reports:'reports.view',cleaners:'cleaners.view',agents:'agents.view',catalog:'catalog.view',access:'roles.manage'};
 const work = ['dashboard.view','jobs.view','jobs.work','evidence.view','evidence.upload','locations.track'];
 export const defaultRoles = [
   {id:'superadmin',name:'Superadmin',permissions:permissionKeys},
