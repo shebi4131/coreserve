@@ -101,7 +101,7 @@ export default function AuthScreen({page, busy, error, resetToken, onSubmit}) {
             </button>
           </form>
 
-          {!forgot && (
+          {mode === 'login' && (
             <>
               <div className="auth-divider"><span>or</span></div>
               <button className="button secondary full large" disabled type="button">
