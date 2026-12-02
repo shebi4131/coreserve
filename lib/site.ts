@@ -3,7 +3,7 @@ export const siteConfig = {
   shortName: "Coreserve",
   legalName: "Coreserve Facilities Group Ltd",
   description:
-    "Domestic, commercial, deep, end-of-tenancy and Airbnb cleaning from Coreserve Facilities Group, with our own teams across Lancashire, Manchester, Merseyside and London.",
+    "Preston cleaning company for end of tenancy, deep, office and Airbnb cleaning, with our own teams across Lancashire, Manchester, Merseyside and London.",
   phoneDisplay: "0330 111 9592",
   phoneHref: "tel:03301119592",
   phoneInternational: "+44 330 111 9592",
@@ -15,15 +15,15 @@ export const siteConfig = {
     trustpilot: "https://uk.trustpilot.com/review/coreservegroup.co.uk",
   },
   address: {
-    street: "124 Colne Road",
-    locality: "Burnley",
-    region: "England",
-    postcode: "BB10 1LP",
+    street: "131 Bootle Street",
+    locality: "Preston",
+    region: "Lancashire",
+    postcode: "PR1 5NS",
     country: "GB",
   },
   maps: {
-    embed: "https://www.google.com/maps?q=124%20Colne%20Road%2C%20Burnley%2C%20England%2C%20BB10%201LP&output=embed",
-    directions: "https://www.google.com/maps/dir/?api=1&destination=124%20Colne%20Road%2C%20Burnley%2C%20England%2C%20BB10%201LP",
+    embed: "https://www.google.com/maps?q=131%20Bootle%20Street%2C%20Preston%2C%20PR1%205NS&output=embed",
+    directions: "https://www.google.com/maps/dir/?api=1&destination=131%20Bootle%20Street%2C%20Preston%2C%20PR1%205NS",
     businessProfile: "https://www.google.com/maps?cid=6558488210160048976",
     // Short link to the Google Business Profile, used for "Google reviews" links.
     reviews: "https://maps.app.goo.gl/xuwAu8BiZMDzqVoL6",

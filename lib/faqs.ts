@@ -56,7 +56,7 @@ export const faqCategories: readonly FaqCategory[] = [
     link: { href: "/areas-we-cover", label: "Check your area" },
     faqs: [
       { question: "Which areas do you cover?", answer: "We clean properties across the UK, with our own teams in Lancashire, Greater Manchester, Merseyside and London. Enter your postcode in the quote form and we confirm the earliest date we can attend." },
-      { question: "Do you cover Burnley, Preston and Blackburn?", answer: "Yes. Our Lancashire team covers Burnley, Preston, Blackburn, Accrington, Blackpool, Lancaster, Chorley, Leyland and the surrounding towns." },
+      { question: "Do you cover Preston and Blackburn?", answer: "Yes. Our team is based at 131 Bootle Street in Preston and covers Preston, Blackburn, Chorley, Leyland, Blackpool, Lancaster and the surrounding Lancashire towns." },
       { question: "Do you cover Manchester, Liverpool and London?", answer: "Yes. Our own teams work across Greater Manchester (including Salford, Stockport, Bolton and Wigan), Merseyside (including Liverpool, St Helens and the Wirral) and Greater London." },
       { question: "What are your opening hours?", answer: `We are open 7 days a week, 9am to 7pm. Call ${siteConfig.phoneDisplay}, message us on WhatsApp or send a quote request at any time.` },
       { question: "Do you work at weekends?", answer: "Yes. We are open seven days a week, so weekend cleans can be arranged, subject to availability on your date." },

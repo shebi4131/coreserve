@@ -2,11 +2,16 @@ import { DocumentTextIcon } from "@sanity/icons/DocumentText";
 import { defineArrayMember, defineField, defineType } from "sanity";
 
 const serviceOptions = [
-  { title: "Domestic Cleaning", value: "domestic-cleaning" },
-  { title: "Deep Cleaning", value: "deep-move-cleaning" },
   { title: "End-of-Tenancy Cleaning", value: "end-of-tenancy-cleaning" },
+  { title: "Deep Cleaning", value: "deep-move-cleaning" },
+  { title: "Airbnb & Housekeeping", value: "bnb-housekeeping" },
   { title: "Commercial & Office Cleaning", value: "commercial-office-cleaning" },
   { title: "Carpet & Upholstery Cleaning", value: "carpet-upholstery-cleaning" },
+  { title: "Oven Cleaning", value: "oven-cleaning" },
+  { title: "Fridge & Freezer Cleaning", value: "fridge-freezer-cleaning" },
+  { title: "Washing Machine Cleaning", value: "washing-machine-cleaning" },
+  { title: "Microwave Cleaning", value: "microwave-cleaning" },
+  { title: "Jet Washing", value: "jet-washing" },
   { title: "After-Builders Cleaning", value: "after-builders-cleaning" },
 ];
 

@@ -23,8 +23,8 @@ export async function generateMetadata({ params }: AreaPageProps): Promise<Metad
   const area = getServiceArea(slug);
   if (!area) return {};
   return {
-    title: `Cleaning Services in ${area.name}`,
-    description: `${area.summary} Explore nearby locations, check your postcode and request a tailored cleaning quotation.`,
+    title: area.seoTitle ? { absolute: area.seoTitle } : `Cleaning Services in ${area.name}`,
+    description: area.metaDescription || `${area.summary} Explore nearby locations, check your postcode and request a tailored cleaning quotation.`,
     alternates: { canonical: `/areas-we-cover/${area.slug}` },
     openGraph: {
       title: `Cleaning services in ${area.name} | Coreserve`, description: area.summary, url: `/areas-we-cover/${area.slug}`,

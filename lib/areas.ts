@@ -1,6 +1,10 @@
 export type ServiceArea = {
   slug: string;
   name: string;
+  /** Optional full <title> (keep under ~60 characters). */
+  seoTitle?: string;
+  /** Optional meta description (120–155 characters). */
+  metaDescription?: string;
   region: string;
   eyebrow: string;
   summary: string;
@@ -16,10 +20,12 @@ export const serviceAreas: readonly ServiceArea[] = [
   {
     slug: "preston",
     name: "Preston",
+    seoTitle: "Cleaning Company Preston | End of Tenancy & Office Cleaning",
+    metaDescription: "Preston cleaning company at 131 Bootle Street. End of tenancy from £110, deep, office and oven cleaning across Preston and Lancashire. Open 7 days.",
     region: "Lancashire",
-    eyebrow: "Preston and Lancashire coverage",
-    summary: "Professional cleaning for homes, landlords, agents and workplaces in Preston and nearby Lancashire towns.",
-    introduction: "We coordinate Preston enquiries around the property, access, required date and the right team for the job. From one-off domestic cleans to planned commercial work, the scope and availability are confirmed before booking.",
+    eyebrow: "Preston cleaning company · 131 Bootle Street",
+    summary: "Preston-based cleaners for end of tenancy, deep, office and appliance cleaning across Preston, Blackburn and the rest of Lancashire.",
+    introduction: "Coreserve is a Preston cleaning company, working from 131 Bootle Street, PR1 5NS. Our own team cleans homes, rentals and workplaces across Preston, Fulwood, Penwortham, Leyland, Chorley and Blackburn, from end-of-tenancy and deep cleans to regular office cleaning. You get an itemised quote before you book, the team works to a room-by-room checklist, and completion photos with a written summary arrive the same day. We are open 7 days a week, 9am to 7pm.",
     locations: [
       { name: "Preston city centre", postcode: "PR1" }, { name: "Fulwood", postcode: "PR2" },
       { name: "Ribbleton", postcode: "PR2" }, { name: "Penwortham", postcode: "PR1" },
@@ -36,11 +42,14 @@ export const serviceAreas: readonly ServiceArea[] = [
     ],
     postcodeAreas: ["PR", "BB", "FY", "LA"],
     postcodeExamples: ["PR1", "PR2", "PR5", "PR7", "PR25", "BB1", "BB10", "BB11", "FY1", "LA1"],
-    highlights: ["Preston and nearby Lancashire towns", "Domestic and commercial cleaning", "One-off and repeat enquiries"],
+    highlights: ["Preston office at 131 Bootle Street", "End of tenancy from £110", "Office cleaning across Preston and Blackburn", "Open 7 days, 9am–7pm"],
     faqs: [
-      { question: "Which parts of Preston do you cover?", answer: "We consider enquiries across Preston, Fulwood, Penwortham, Leyland, Chorley, Burnley, Blackburn, Blackpool, Lancaster and surrounding Lancashire towns (PR, BB, FY and LA postcodes). Share the full postcode so travel and availability can be confirmed for your date." },
-      { question: "Can I arrange recurring cleaning in Preston?", answer: "Yes. Recurring domestic, office and managed-property cleaning can be discussed alongside one-off work. Frequency and tasks are agreed before booking." },
-      { question: "Do you provide end-of-tenancy cleaning?", answer: "Yes. End-of-tenancy enquiries are scoped around the property size, condition, access, appliances and required handover date." },
+      { question: "Where is your Preston office?", answer: "We work from 131 Bootle Street, Preston, PR1 5NS. Our team travels to properties across Preston and Lancashire, so you do not need to visit us. Call, WhatsApp or send a quote request and we will come to you." },
+      { question: "Which parts of Preston do you cover?", answer: "We clean across all PR postcodes, including Preston city centre, Fulwood, Ribbleton, Ashton-on-Ribble, Penwortham, Bamber Bridge, Leyland, Chorley and Longridge, plus Blackburn, Blackpool and Lancaster." },
+      { question: "How much does end of tenancy cleaning cost in Preston?", answer: "End of tenancy cleaning in Preston starts from £110. The final price depends on bedrooms, bathrooms, condition and extras such as oven (£35) or fridge (£25) cleaning, and your itemised quote shows every line before you book." },
+      { question: "Do you provide office cleaning in Preston and Blackburn?", answer: "Yes. We clean offices, shops and communal areas in Preston, Blackburn and across Lancashire, on a schedule that suits you, including early mornings, evenings and weekends." },
+      { question: "Can you clean at short notice in Preston?", answer: "Often, yes. We are based in Preston and open 7 days, so short-notice cleans are frequently possible. Send your postcode and date and we will tell you straight away." },
+      { question: "Can I arrange recurring cleaning in Preston?", answer: "Yes. Weekly, fortnightly and monthly cleaning can be arranged for homes, offices and managed properties, alongside one-off deep and end-of-tenancy cleans." },
     ],
   },
   {

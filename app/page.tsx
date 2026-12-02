@@ -9,8 +9,8 @@ import { cleaningTypes } from "@/lib/services";
 import { canonicalUrl, siteConfig } from "@/lib/site";
 
 export const metadata: Metadata = {
-  title: "Professional Cleaning Services for Homes and Businesses",
-  description: "End of tenancy from £110, deep cleaning from £105, oven cleaning from £35 and jet washing. Itemised quotes and completion photos across the UK.",
+  title: { absolute: "Cleaning Company Preston | End of Tenancy, Office & Deep Cleaning" },
+  description: "Preston cleaning company: end of tenancy from £110, deep cleaning from £105, office and oven cleaning. Itemised quotes and photos. Open 7 days.",
   alternates: { canonical: "/" },
   openGraph: {
     images: [{ url: "/images/home/home-hero.jpeg", width: 1312, height: 816, alt: "Coreserve cleaning team preparing a UK property" }],
