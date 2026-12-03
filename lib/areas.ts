@@ -101,10 +101,12 @@ export const serviceAreas: readonly ServiceArea[] = [
   {
     slug: "london",
     name: "London",
+    seoTitle: "Cleaning Services London | End of Tenancy, Airbnb & Deep",
+    metaDescription: "London cleaning by our own team: end of tenancy from £110, deep cleaning from £105, Airbnb changeovers and lettings cleans. Itemised quotes, open 7 days.",
     region: "Greater London",
-    eyebrow: "Greater London enquiries",
-    summary: "Postcode-led cleaning enquiries for residential, commercial and managed properties across London.",
-    introduction: "London enquiries are reviewed by postcode and availability. We consider the property, service mix, access and timing together before confirming whether the work can be scheduled.",
+    eyebrow: "Our London cleaning team",
+    summary: "End of tenancy, deep, Airbnb and lettings cleaning across central London and the boroughs, by our own London team.",
+    introduction: "Our London team cleans flats and houses across central London and the boroughs, from studio move-outs in Zone 1 to family homes in the suburbs. Most of our London work is end of tenancy cleaning, deep cleans, Airbnb changeovers and cleans for letting agents. Send your postcode, the property size and your date, and you'll get an itemised quote before anything is booked. We plan for the London details too: parking permits, flats with no lift, key safes and month-end check-outs.",
     locations: [
       { name: "Central London", postcode: "WC1" }, { name: "Westminster", postcode: "SW1" },
       { name: "Camden", postcode: "NW1" }, { name: "Islington", postcode: "N1" },
@@ -117,9 +119,10 @@ export const serviceAreas: readonly ServiceArea[] = [
     ],
     postcodeAreas: ["E", "EC", "N", "NW", "SE", "SW", "W", "WC", "BR", "CR", "DA", "EN", "HA", "IG", "KT", "RM", "SM", "TW", "UB", "WD"],
     postcodeExamples: ["SW1", "W1", "EC1", "E14", "N1", "NW1", "SE1", "CR0", "BR1", "SM1"],
-    highlights: ["Central and Greater London enquiries", "Residential and commercial properties", "Coverage checked before quotation"],
+    highlights: ["Our own London cleaning team", "End of tenancy from £110, deep cleaning from £105", "Airbnb changeovers and lettings cleans", "Photos and a written summary the same day"],
     faqs: [
-      { question: "Do you cover every London borough?", answer: "London enquiries are considered by full postcode, scope and availability. Enter the postcode or send it with your quote request so the team can confirm coverage." },
+      { question: "Which parts of London do you cover?", answer: "Central London and the boroughs, including Westminster, Camden, Islington, Hackney, Tower Hamlets, Kensington and Chelsea, Hammersmith and Fulham, Lambeth, Southwark, Wandsworth, Lewisham, Greenwich, Ealing, Richmond, Croydon and Bromley. Enter your postcode to check your date." },
+      { question: "How much is end of tenancy cleaning in London?", answer: "End of tenancy cleaning starts from £110 and deep cleaning from £105. The final price depends on the size, condition, access and any extras, and your quote lists every part." },
       { question: "Can I request urgent cleaning in London?", answer: "Share the required date and access details. Short-notice work may be considered, but it is always subject to postcode, scope and team availability." },
       { question: "What information should I provide for a London quote?", answer: "Include the full postcode, property type and size, selected cleaning services, preferred date and any access, parking or condition details." },
     ],

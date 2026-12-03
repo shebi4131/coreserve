@@ -7,6 +7,7 @@ import { ArrowRight, Armchair, BedDouble, Building2, ChevronDown, CookingPot, Dr
 import { lowestPrice, PRICES } from "@/lib/prices";
 import { Logo } from "@/components/Logo";
 import { serviceAreas } from "@/lib/areas";
+import { londonPages } from "@/lib/londonPages";
 import { siteConfig } from "@/lib/site";
 
 const links = [
@@ -59,7 +60,7 @@ export function Header() {
   const mobileMenuRef = useRef<HTMLDetailsElement>(null);
   const isActive = (href: string) => pathname === href
     || (href === "/services" && pathname.startsWith("/services/"))
-    || (href === "/areas-we-cover" && pathname.startsWith("/areas-we-cover/"))
+    || (href === "/areas-we-cover" && (pathname.startsWith("/areas-we-cover/") || pathname.startsWith("/london/")))
     || (href === "/blog" && pathname.startsWith("/blog/"));
 
   useEffect(() => {
@@ -140,6 +141,10 @@ export function Header() {
                     </Link>
                   ))}
                 </div>
+                <div className="areas-menu__london" aria-label="Popular London cleaning services">
+                  <span>Popular in London</span>
+                  {londonPages.map((page) => <Link className={pathname === `/london/${page.slug}` ? "is-active" : undefined} aria-current={pathname === `/london/${page.slug}` ? "page" : undefined} href={`/london/${page.slug}`} key={page.slug} onNavigate={closeMenus}>{page.menuLabel}</Link>)}
+                </div>
                 <div className="areas-menu__footer">
                   <div><strong>Not sure which area?</strong><span>Check a postcode in seconds.</span></div>
                   <Link href="/areas-we-cover#coverage-checker" onNavigate={closeMenus}>Check coverage <ArrowRight size={16} /></Link>
@@ -160,7 +165,7 @@ export function Header() {
               <Link className={isActive("/prices") ? "is-active" : undefined} aria-current={isActive("/prices") ? "page" : undefined} href="/prices">Prices</Link>
               <div className="mobile-nav-areas">
                 <Link className={isActive("/areas-we-cover") ? "is-active" : undefined} aria-current={pathname === "/areas-we-cover" ? "page" : undefined} href="/areas-we-cover">Areas we cover</Link>
-                <div>{serviceAreas.map((area) => <Link className={pathname === `/areas-we-cover/${area.slug}` ? "is-active" : undefined} aria-current={pathname === `/areas-we-cover/${area.slug}` ? "page" : undefined} href={`/areas-we-cover/${area.slug}`} key={area.slug} onNavigate={closeMenus}><MapPin size={15} /><span>{area.name}</span><small>{area.region}</small></Link>)}</div>
+                <div>{serviceAreas.map((area) => <Link className={pathname === `/areas-we-cover/${area.slug}` ? "is-active" : undefined} aria-current={pathname === `/areas-we-cover/${area.slug}` ? "page" : undefined} href={`/areas-we-cover/${area.slug}`} key={area.slug} onNavigate={closeMenus}><MapPin size={15} /><span>{area.name}</span><small>{area.region}</small></Link>)}{londonPages.map((page) => <Link className={pathname === `/london/${page.slug}` ? "is-active" : undefined} href={`/london/${page.slug}`} key={page.slug} onNavigate={closeMenus}><MapPin size={15} /><span>{page.menuLabel}</span><small>London</small></Link>)}</div>
               </div>
               {links.slice(1).map((link) => <Link className={isActive(link.href) ? "is-active" : undefined} aria-current={isActive(link.href) ? "page" : undefined} key={link.href} href={link.href}>{link.label}</Link>)}
               <a href={siteConfig.phoneHref}>Call {siteConfig.phoneDisplay}</a>

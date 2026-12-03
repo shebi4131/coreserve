@@ -6,11 +6,12 @@ import { ResponsiveImage } from "@/components/ResponsiveImage";
 import { TrustpilotReviewLink } from "@/components/TrustpilotReviewLink";
 import { TrustStrip } from "@/components/TrustStrip";
 import { cleaningTypes } from "@/lib/services";
+import { londonPages } from "@/lib/londonPages";
 import { canonicalUrl, siteConfig } from "@/lib/site";
 
 export const metadata: Metadata = {
-  title: { absolute: "Cleaning Company Preston | End of Tenancy, Office & Deep Cleaning" },
-  description: "Preston cleaning company: end of tenancy from £110, deep cleaning from £105, office and oven cleaning. Itemised quotes and photos. Open 7 days.",
+  title: { absolute: "Cleaning Company | Preston, Manchester, Liverpool & London" },
+  description: "End of tenancy from £110, deep, office, Airbnb and oven cleaning by our own teams in Preston, Lancashire, Manchester, Liverpool and London. Open 7 days.",
   alternates: { canonical: "/" },
   openGraph: {
     images: [{ url: "/images/home/home-hero.jpeg", width: 1312, height: 816, alt: "Coreserve cleaning team preparing a UK property" }],
@@ -197,6 +198,10 @@ export default function HomePage() {
             <p>{siteConfig.coverage.sentence}</p>
             <p>Check your postcode or send it with your quote request and we will confirm the date we can attend.</p>
             <Link className="text-link" href="/areas-we-cover">See the areas we cover <ArrowRight size={18} /></Link>
+            <div className="coverage__london" aria-label="Popular London cleaning services">
+              <strong>Popular in London</strong>
+              <div>{londonPages.map((page) => <Link href={`/london/${page.slug}`} key={page.slug}>{page.menuLabel} <ArrowUpRight size={15} aria-hidden="true" /></Link>)}</div>
+            </div>
           </div>
           <aside className="coverage__panel">
             <MapPin size={26} />

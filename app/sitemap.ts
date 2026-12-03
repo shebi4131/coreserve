@@ -2,6 +2,7 @@ import type { MetadataRoute } from "next";
 import { canonicalUrl } from "@/lib/site";
 import { services } from "@/lib/services";
 import { serviceAreas } from "@/lib/areas";
+import { londonPages } from "@/lib/londonPages";
 import { getBlogCategories, getBlogPosts } from "@/sanity/lib/fetch";
 
 export const dynamic = "force-static";
@@ -32,6 +33,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...staticPages,
     ...services.map((service) => ({ url: canonicalUrl(`/services/${service.slug}`), changeFrequency: "monthly" as const, priority: service.category === "Cleaning" ? 0.9 : 0.8 })),
     ...serviceAreas.map((area) => ({ url: canonicalUrl(`/areas-we-cover/${area.slug}`), changeFrequency: "monthly" as const, priority: 0.8 })),
+    ...londonPages.map((page) => ({ url: canonicalUrl(`/london/${page.slug}`), changeFrequency: "monthly" as const, priority: 0.85 })),
     ...posts.filter((post) => post.slug).map((post) => ({
       url: canonicalUrl(`/blog/${post.slug}`),
       lastModified: new Date(post.updatedAt || post.publishedAt),

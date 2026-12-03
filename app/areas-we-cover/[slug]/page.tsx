@@ -7,6 +7,7 @@ import { PostcodeChecker } from "@/components/PostcodeChecker";
 import { QuoteForm } from "@/components/QuoteForm";
 import { ServiceMark } from "@/components/ServiceMark";
 import { getServiceArea, serviceAreas } from "@/lib/areas";
+import { londonPages } from "@/lib/londonPages";
 import { services } from "@/lib/services";
 import { canonicalUrl } from "@/lib/site";
 
@@ -75,6 +76,11 @@ export default async function AreaPage({ params }: AreaPageProps) {
           <AreaLocationPicker locations={area.locations} />
         </div>
       </section>
+      {area.slug === "london" ? (
+        <section className="section section--compact related-areas">
+          <div className="shell"><div className="section-heading"><span className="eyebrow">Popular in London</span><h2>London cleaning services.</h2></div><div className="related-area-grid related-area-grid--four">{londonPages.map((page) => <Link href={`/london/${page.slug}`} key={page.slug}><MapPin size={19} /><div><small>{page.menuDetail}</small><strong>{page.menuLabel}</strong></div><ArrowRight size={18} /></Link>)}</div></div>
+        </section>
+      ) : null}
       <section className="section area-services">
         <div className="shell">
           <div className="section-heading split-heading"><div><span className="eyebrow">Available services</span><h2>Cleaning shaped around the property.</h2></div><p>Choose a service for full details, or use the area quote form to combine several requirements in one enquiry.</p></div>

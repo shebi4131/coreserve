@@ -16,7 +16,7 @@ export async function Footer() {
         <div className="footer__grid">
           <div>
             <Logo inverse />
-            <p>Domestic, end-of-tenancy, deep and office cleaning across the UK, with our own teams in Lancashire, Greater Manchester, Merseyside and London.</p>
+            <p>End-of-tenancy, deep, office and Airbnb cleaning across the UK, with our own teams in Lancashire, Greater Manchester, Merseyside and London.</p>
           </div>
           <div>
             <h2>Explore</h2>
