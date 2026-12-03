@@ -1,24 +1,20 @@
 "use client";
 
-import Link from "next/link";
 import Script from "next/script";
-import { trackQuoteLead } from "@/lib/meta-pixel";
 import {
   ArrowRight,
   CheckCircle2,
   Clock3,
   FileText,
-  LoaderCircle,
   MessageCircle,
-  Send,
   ShieldCheck,
   Sparkles,
   X,
 } from "lucide-react";
-import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
-import { cleaningTypes } from "@/lib/services";
+import { KeyboardEvent, useEffect, useRef, useState } from "react";
 import { siteConfig } from "@/lib/site";
 import { SocialIcon } from "@/components/SocialIcon";
+import { QuoteForm } from "@/components/QuoteForm";
 
 declare global {
   interface Window {
@@ -47,9 +43,6 @@ export function CustomerEngagement() {
   const [quoteOpen, setQuoteOpen] = useState(false);
   const [exitOpen, setExitOpen] = useState(false);
   const [greetingVisible, setGreetingVisible] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [status, setStatus] = useState("");
-  const [statusType, setStatusType] = useState<"idle" | "success" | "error">("idle");
   const [quoteSource, setQuoteSource] = useState("Engagement panel");
   const [welcomeMessage, setWelcomeMessage] = useState("Welcome");
   const panelRef = useRef<HTMLDivElement>(null);
@@ -194,8 +187,6 @@ export function CustomerEngagement() {
 
   function openQuote(source: string) {
     setQuoteSource(source);
-    setStatus("");
-    setStatusType("idle");
     setPanelOpen(false);
     setExitOpen(false);
     setQuoteOpen(true);
@@ -212,55 +203,6 @@ export function CustomerEngagement() {
     if (event.key === "Enter" && event.target === event.currentTarget) {
       setQuoteOpen(false);
       setExitOpen(false);
-    }
-  }
-
-  async function submitQuickQuote(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const formElement = event.currentTarget;
-    const endpoint = process.env.NEXT_PUBLIC_GOOGLE_SHEETS_WEBHOOK_URL;
-
-    if (!endpoint) {
-      setStatus("Online enquiries are not configured yet. Please call or use WhatsApp.");
-      setStatusType("error");
-      return;
-    }
-
-    const form = new FormData(formElement);
-    if (form.get("website")) return;
-
-    const payload = new URLSearchParams();
-    const fieldNames = ["name", "phone", "email", "location", "message"];
-    fieldNames.forEach((field) => payload.set(field, String(form.get(field) || "")));
-    payload.set("cleaningServices", String(form.get("cleaningServices") || ""));
-    payload.set("propertyType", "");
-    payload.set("bedrooms", "");
-    payload.set("bathrooms", "");
-    payload.set("occupancy", "");
-    payload.set("timing", String(form.get("timing") || ""));
-    payload.set("date", "");
-    payload.set("access", "");
-    payload.set("extras", "");
-    payload.set("source", quoteSource);
-    payload.set("servicePage", "");
-    payload.set("pageUrl", window.location.href);
-    payload.set("submittedAt", new Date().toISOString());
-
-    setIsSubmitting(true);
-    setStatus("Sending your request...");
-    setStatusType("idle");
-
-    try {
-      await fetch(endpoint, { method: "POST", mode: "no-cors", body: payload });
-      trackQuoteLead();
-      formElement.reset();
-      setStatus("Thanks — your request is with the Coreserve team. We’ll review it and get back to you.");
-      setStatusType("success");
-    } catch {
-      setStatus("We couldn’t send this request. Please try again or contact us by phone or WhatsApp.");
-      setStatusType("error");
-    } finally {
-      setIsSubmitting(false);
     }
   }
 
@@ -352,7 +294,7 @@ export function CustomerEngagement() {
         >
           <div
             ref={dialogRef}
-            className={`engagement-dialog ${exitOpen ? "engagement-dialog--exit" : ""}`}
+            className={`engagement-dialog ${exitOpen ? "engagement-dialog--exit" : "engagement-dialog--quote"}`}
             role="dialog"
             aria-modal="true"
             aria-labelledby={exitOpen ? "exit-offer-title" : "quick-quote-title"}
@@ -384,50 +326,9 @@ export function CustomerEngagement() {
                 <button className="exit-offer__dismiss" type="button" onClick={() => setExitOpen(false)}>No thanks, continue browsing</button>
               </div>
             ) : (
-              <form className="quick-quote" onSubmit={submitQuickQuote}>
-                <span className="eyebrow eyebrow--compact">Free cleaning quote</span>
-                <h2 id="quick-quote-title">Tell us the essentials.</h2>
-                <p>We’ll save your request for the Coreserve team to review. You can add the finer details later.</p>
-                <div className="quick-quote__grid">
-                  <label className="form-honeypot" aria-hidden="true"><span>Website</span><input name="website" tabIndex={-1} autoComplete="off" /></label>
-                  <label><span>Full name *</span><input name="name" required autoComplete="name" placeholder="Your full name" /></label>
-                  <label><span>Mobile number *</span><input name="phone" type="tel" required autoComplete="tel" placeholder="Best contact number" /></label>
-                  <label><span>Email address</span><input name="email" type="email" autoComplete="email" placeholder="you@example.com" /></label>
-                  <label><span>Postcode or town *</span><input name="location" required autoComplete="postal-code" placeholder="For example, PR1" /></label>
-                  <label className="quick-quote__wide">
-                    <span>Cleaning service *</span>
-                    <select name="cleaningServices" required defaultValue="">
-                      <option value="" disabled>Choose a service</option>
-                      {cleaningTypes.map((service) => <option key={service}>{service}</option>)}
-                    </select>
-                  </label>
-                  <label className="quick-quote__wide">
-                    <span>When do you need it? *</span>
-                    <select name="timing" required defaultValue="">
-                      <option value="" disabled>Choose a timeframe</option>
-                      <option>As soon as possible</option>
-                      <option>Within 2-3 days</option>
-                      <option>Within 1 week</option>
-                      <option>Specific date</option>
-                      <option>Flexible</option>
-                    </select>
-                  </label>
-                  <label className="quick-quote__wide"><span>Anything useful to know?</span><textarea name="message" rows={3} placeholder="Property type, condition, access or any deadline" /></label>
-                  <label className="quick-quote__consent quick-quote__wide">
-                    <input name="privacy" type="checkbox" required />
-                    <span>I agree that my details may be used to respond to this enquiry, as described in the <Link href="/privacy">privacy notice</Link>.</span>
-                  </label>
-                </div>
-                <div className="quick-quote__footer">
-                  <button className="button button--primary" type="submit" disabled={isSubmitting}>
-                    {isSubmitting ? <LoaderCircle className="button-spinner" size={18} /> : <Send size={18} />}
-                    {isSubmitting ? "Sending..." : "Send quote request"}
-                  </button>
-                  <p className={statusType === "idle" ? undefined : `form-status form-status--${statusType}`} aria-live="polite">
-                    {status || "No obligation. We’ll only use these details to respond."}
-                  </p>
-                </div>
-              </form>
+              <div className="engagement-quote" id="quick-quote-title" aria-label="Free cleaning quote">
+                <QuoteForm source={quoteSource} />
+              </div>
             )}
           </div>
         </div>

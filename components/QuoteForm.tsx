@@ -34,9 +34,11 @@ type QuoteFormProps = {
   serviceSlug?: string;
   serviceTitle?: string;
   defaultLocation?: string;
+  /** Lead source label saved with the enquiry. */
+  source?: string;
 };
 
-export function QuoteForm({ variant = "contact", serviceSlug, serviceTitle, defaultLocation = "" }: QuoteFormProps) {
+export function QuoteForm({ variant = "contact", serviceSlug, serviceTitle, defaultLocation = "", source }: QuoteFormProps) {
   const formRef = useRef<HTMLFormElement>(null);
   const [currentStep, setCurrentStep] = useState(1);
   const [selectedServices, setSelectedServices] = useState<string[]>(serviceSlug ? serviceDefaults[serviceSlug] ?? [] : []);
@@ -121,7 +123,7 @@ export function QuoteForm({ variant = "contact", serviceSlug, serviceTitle, defa
     const fieldNames = ["name", "phone", "email", "location", "propertyType", "bedrooms", "bathrooms", "occupancy", "timing", "date", "access", "extras", "message"];
     fieldNames.forEach((field) => payload.set(field, String(form.get(field) || "")));
     payload.set("cleaningServices", selectedServices.join(", "));
-    payload.set("source", variant === "service" ? "Service page quote form" : "Contact page quote form");
+    payload.set("source", source || (variant === "service" ? "Service page quote form" : "Contact page quote form"));
     payload.set("servicePage", serviceTitle || "");
     payload.set("pageUrl", window.location.href);
     payload.set("submittedAt", new Date().toISOString());
