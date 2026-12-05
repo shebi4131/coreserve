@@ -27,7 +27,8 @@ export async function Footer() {
               <Link href="/about">About</Link>
               <Link href="/faqs">FAQs</Link>
               <Link href="/join-us">Join us</Link>
-              <Link href="/contact">Request Free Quote</Link>
+              <Link href="/quote">Get a free quote</Link>
+              <Link href="/contact">Contact us</Link>
             </nav>
           </div>
           <div className="footer__areas">

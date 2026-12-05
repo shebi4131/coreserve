@@ -64,7 +64,7 @@ export default function PricesPage() {
           <div>
             <p>Starting prices for our most popular services. Send your details for a free itemised quote that shows exactly what each part of the job costs before you book.</p>
             <div className="faq-hero__actions">
-              <Link className="button button--primary" href="/contact">Get your exact price <ArrowRight size={18} /></Link>
+              <Link className="button button--primary" href="/quote">Get your exact price <ArrowRight size={18} /></Link>
               <a className="button button--ghost" href={siteConfig.phoneHref}><Phone size={18} /> {siteConfig.phoneDisplay}</a>
             </div>
           </div>
@@ -128,7 +128,7 @@ export default function PricesPage() {
               <li>Book sofa (£{PRICES.sofa}) and curtain (£{PRICES.curtain}) cleaning alongside a deep clean</li>
               <li>Pair driveway jet washing (£{PRICES.driveway}) with balcony cleaning (£{PRICES.balcony})</li>
             </ul>
-            <Link className="button button--dark" href="/contact">Get a combined quote <ArrowRight size={18} /></Link>
+            <Link className="button button--dark" href="/quote">Get a combined quote <ArrowRight size={18} /></Link>
           </aside>
         </div>
       </section>
@@ -146,7 +146,7 @@ export default function PricesPage() {
         <div className="shell cta-band__inner">
           <div><span className="eyebrow eyebrow--light">Free itemised quote</span><h2>Get your exact price today.</h2><p>{siteConfig.businessHours}. Send your postcode and what needs cleaning.</p></div>
           <div className="cta-band__actions">
-            <Link className="button button--primary" href="/contact">Get a free quote <ArrowRight size={18} /></Link>
+            <Link className="button button--primary" href="/quote">Get a free quote <ArrowRight size={18} /></Link>
             <a className="button button--outline-light" href={siteConfig.social.whatsapp} target="_blank" rel="noreferrer"><MessageCircle size={18} /> WhatsApp us</a>
           </div>
         </div>

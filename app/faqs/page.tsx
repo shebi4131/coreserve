@@ -37,7 +37,7 @@ export default function FaqPage() {
           <div>
             <p>Prices, booking, keys and access, end of tenancy, oven cleaning, jet washing and more. Search below or pick a topic.</p>
             <div className="faq-hero__actions">
-              <Link className="button button--primary" href="/contact">Get a free quote <ArrowRight size={18} /></Link>
+              <Link className="button button--primary" href="/quote">Get a free quote <ArrowRight size={18} /></Link>
               <a className="button button--ghost" href={siteConfig.phoneHref}><Phone size={18} /> {siteConfig.phoneDisplay}</a>
             </div>
           </div>
@@ -58,7 +58,7 @@ export default function FaqPage() {
             <p><Clock3 size={16} aria-hidden="true" /> {siteConfig.businessHours}. Send your postcode and what needs cleaning for a free, itemised quote.</p>
           </div>
           <div className="cta-band__actions">
-            <Link className="button button--primary" href="/contact">Get a free quote <ArrowRight size={18} /></Link>
+            <Link className="button button--primary" href="/quote">Get a free quote <ArrowRight size={18} /></Link>
             <a className="button button--outline-light" href={siteConfig.social.whatsapp} target="_blank" rel="noreferrer"><MessageCircle size={18} /> WhatsApp us</a>
           </div>
         </div>

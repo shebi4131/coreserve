@@ -104,7 +104,7 @@ export default function HomePage() {
             <h1>Professional cleaning services <em>for homes and businesses.</em></h1>
             <p className="hero__lead">End-of-tenancy, deep, commercial and specialist cleaning by our own teams. You get an itemised quote before booking, and photos plus a written summary the same day the job is done.</p>
             <div className="hero__actions">
-              <Link className="button button--primary" href="/contact">Get a free quote <ArrowUpRight size={18} /></Link>
+              <Link className="button button--primary" href="/quote">Get a free quote <ArrowUpRight size={18} /></Link>
               <Link className="button button--ghost" href="/services">Explore our cleaning services <ArrowRight size={18} /></Link>
             </div>
             <div className="hero__proof" aria-label="Reasons to choose Coreserve">
@@ -145,7 +145,7 @@ export default function HomePage() {
                 <span className="text-link">View service details <ArrowUpRight size={17} /></span>
               </Link>
             ))}
-            <Link href="/contact" className="featured-service featured-service--cta">
+            <Link href="/quote" className="featured-service featured-service--cta">
               <div className="featured-service__top"><span>08</span><ServiceMark icon={ClipboardCheck} /></div>
               <span className="eyebrow eyebrow--compact">Free quote</span>
               <h3>Not sure what you need?</h3>
@@ -218,7 +218,7 @@ export default function HomePage() {
         <div className="shell cta-band__inner">
           <div><span className="eyebrow eyebrow--light">Need a cleaner?</span><h2>Request your free, no-obligation cleaning quotation today.</h2><p>Whether you need help around the home, a thorough end-of-tenancy clean or a regular cleaning service for your business, Coreserve is ready to discuss your requirements.</p></div>
           <div className="cta-band__actions">
-            <Link className="button button--primary" href="/contact">Get a free quote <ArrowUpRight size={18} /></Link>
+            <Link className="button button--primary" href="/quote">Get a free quote <ArrowUpRight size={18} /></Link>
             <a className="button button--outline-light" href={siteConfig.phoneHref}><Phone size={18} /> {siteConfig.phoneDisplay}</a>
           </div>
         </div>

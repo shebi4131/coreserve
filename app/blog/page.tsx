@@ -62,7 +62,7 @@ export default async function BlogPage() {
             <BookOpen size={34} aria-hidden="true" />
             <h2>Helpful articles are being prepared.</h2>
             <p>Our cleaning guides and property checklists will appear here soon. In the meantime, tell us what you need and we will help you plan the right service.</p>
-            <Link className="button button--primary" href="/contact">Request Free Quote <ArrowRight size={18} /></Link>
+            <Link className="button button--primary" href="/quote">Request Free Quote <ArrowRight size={18} /></Link>
           </div>
         </section>
       )}
@@ -70,7 +70,7 @@ export default async function BlogPage() {
       <section className="cta-band">
         <div className="shell cta-band__inner">
           <div><span className="eyebrow eyebrow--light">Need practical advice?</span><h2>Discuss your property and cleaning requirements.</h2></div>
-          <div className="cta-band__actions"><a className="button button--outline-light" href={siteConfig.social.whatsapp} target="_blank" rel="noreferrer"><SocialIcon platform="whatsapp" /> WhatsApp us</a><Link className="button button--primary" href="/contact">Get a free quote <ArrowRight size={18} /></Link></div>
+          <div className="cta-band__actions"><a className="button button--outline-light" href={siteConfig.social.whatsapp} target="_blank" rel="noreferrer"><SocialIcon platform="whatsapp" /> WhatsApp us</a><Link className="button button--primary" href="/quote">Get a free quote <ArrowRight size={18} /></Link></div>
         </div>
       </section>
     </main>

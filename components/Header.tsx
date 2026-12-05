@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, Armchair, BedDouble, Building2, ChevronDown, CookingPot, Droplets, Hammer, KeyRound, MapPin, Menu, Microwave, Phone, Refrigerator, Sparkles, Tag, WashingMachine, X } from "lucide-react";
+import { ArrowRight, Armchair, BedDouble, Building2, ChevronDown, Clock3, CookingPot, Droplets, Hammer, KeyRound, MapPin, Menu, Microwave, Phone, Refrigerator, Sparkles, Tag, WashingMachine, X } from "lucide-react";
 import { lowestPrice, PRICES } from "@/lib/prices";
 import { Logo } from "@/components/Logo";
 import { serviceAreas } from "@/lib/areas";
 import { londonPages } from "@/lib/londonPages";
+import { SocialIcon } from "@/components/SocialIcon";
 import { siteConfig } from "@/lib/site";
 
 const links = [
@@ -15,7 +16,6 @@ const links = [
   { href: "/about", label: "About" },
   { href: "/faqs", label: "FAQs" },
   { href: "/blog", label: "Blog" },
-  { href: "/join-us", label: "Careers" },
   { href: "/contact", label: "Contact" },
 ];
 
@@ -78,9 +78,16 @@ export function Header() {
     <>
       <div className="utility-bar">
         <div className="shell utility-bar__inner">
-          <span>Itemised quotes · Completion photos the same day</span>
-          <a href={siteConfig.phoneHref}><Phone size={14} aria-hidden="true" /> {siteConfig.phoneDisplay}</a>
-          <span className="utility-bar__location">Across the UK · <Link href="/join-us">Join our team</Link></span>
+          <p className="utility-bar__tagline"><b>End of tenancy, deep and office</b> cleaning across the UK · <b>Based in Preston, PR1</b></p>
+          <div className="utility-bar__contact">
+            {siteConfig.businessHours ? <span className="utility-bar__hours"><Clock3 size={15} aria-hidden="true" /> {siteConfig.businessHours}</span> : null}
+            <a className="utility-bar__phone" href={siteConfig.phoneHref}><Phone size={15} aria-hidden="true" /> {siteConfig.phoneDisplay}</a>
+            <ul className="utility-bar__social" aria-label="Coreserve on social media">
+              <li><a href={siteConfig.social.facebook} target="_blank" rel="noreferrer" aria-label="Facebook"><SocialIcon platform="facebook" /></a></li>
+              <li><a href={siteConfig.social.instagram} target="_blank" rel="noreferrer" aria-label="Instagram"><SocialIcon platform="instagram" /></a></li>
+              <li><a href={siteConfig.social.whatsapp} target="_blank" rel="noreferrer" aria-label="WhatsApp"><SocialIcon platform="whatsapp" /></a></li>
+            </ul>
+          </div>
         </div>
       </div>
       <header className="site-header">
@@ -152,7 +159,7 @@ export function Header() {
               </div>
             </div>
             {links.slice(1).map((link) => <Link className={isActive(link.href) ? "is-active" : undefined} aria-current={isActive(link.href) ? "page" : undefined} key={link.href} href={link.href}>{link.label}</Link>)}
-            <Link className="button button--primary button--small" href="/contact">Request Free Quote</Link>
+            <Link className="button button--primary header-cta" href="/quote">Get a free quote</Link>
           </nav>
           <details className="mobile-menu" ref={mobileMenuRef}>
             <summary aria-label="Open navigation"><Menu className="menu-open" /><X className="menu-close" /></summary>
@@ -168,6 +175,8 @@ export function Header() {
                 <div>{serviceAreas.map((area) => <Link className={pathname === `/areas-we-cover/${area.slug}` ? "is-active" : undefined} aria-current={pathname === `/areas-we-cover/${area.slug}` ? "page" : undefined} href={`/areas-we-cover/${area.slug}`} key={area.slug} onNavigate={closeMenus}><MapPin size={15} /><span>{area.name}</span><small>{area.region}</small></Link>)}{londonPages.map((page) => <Link className={pathname === `/london/${page.slug}` ? "is-active" : undefined} href={`/london/${page.slug}`} key={page.slug} onNavigate={closeMenus}><MapPin size={15} /><span>{page.menuLabel}</span><small>London</small></Link>)}</div>
               </div>
               {links.slice(1).map((link) => <Link className={isActive(link.href) ? "is-active" : undefined} aria-current={isActive(link.href) ? "page" : undefined} key={link.href} href={link.href}>{link.label}</Link>)}
+              <Link className={isActive("/join-us") ? "is-active" : undefined} href="/join-us">Careers</Link>
+              <Link className="button button--primary" href="/quote">Get a free quote</Link>
               <a href={siteConfig.phoneHref}>Call {siteConfig.phoneDisplay}</a>
             </nav>
           </details>

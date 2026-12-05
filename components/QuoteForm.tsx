@@ -23,8 +23,10 @@ const serviceDefaults: Record<string, string[]> = {
   "microwave-cleaning": ["Microwave Cleaning"],
 };
 
+const propertyTypes = ["Flat / apartment", "Terraced house", "Semi-detached house", "Detached house", "Office / commercial premises", "Communal / managed property", "Other"];
+
 const steps = [
-  { number: 1, label: "Cleaning needs", title: "What needs cleaning?", description: "Choose the service and tell us where the property is." },
+  { number: 1, label: "Cleaning needs", title: "What do you need?", description: "Choose the services and tell us where the property is." },
   { number: 2, label: "Property details", title: "Tell us about the property", description: "A few practical details help us prepare an accurate quotation." },
   { number: 3, label: "Your details", title: "Where should we send your quote?", description: "Add your contact details and any final notes for our team." },
 ];
@@ -165,22 +167,21 @@ export function QuoteForm({ variant = "contact", serviceSlug, serviceTitle, defa
 
   return (
     <form ref={formRef} className={`${formClass} multi-step-form`} onSubmit={handleSubmit}>
-      <div className={headingClass}>
+      <div className={`${headingClass} quote-step-head`}>
         <div>
-          <span className="eyebrow eyebrow--compact">Free cleaning quote · Step {currentStep} of {steps.length}</span>
           <h2>{activeStep.title}</h2>
           <p>{activeStep.description}</p>
         </div>
-        <span className="secure-note"><CheckCircle2 size={18} /> Private: only our team sees this</span>
+        <span className="quote-step-head__count">Step {currentStep} of {steps.length} · about a minute</span>
       </div>
 
-      <ol className="form-progress" aria-label="Quotation progress">
+      <ol className="form-progress form-progress--bars" aria-label="Quotation progress">
         {steps.map((step) => {
           const state = step.number < currentStep ? "complete" : step.number === currentStep ? "current" : "upcoming";
           return (
             <li key={step.number} className={`is-${state}`} aria-current={state === "current" ? "step" : undefined}>
-              <span>{state === "complete" ? <Check size={15} /> : step.number}</span>
-              <strong>{step.label}</strong>
+              <span className="form-progress__bar" aria-hidden="true" />
+              <strong>{state === "complete" ? <Check size={13} aria-hidden="true" /> : null}{step.label}</strong>
             </li>
           );
         })}
@@ -201,15 +202,19 @@ export function QuoteForm({ variant = "contact", serviceSlug, serviceTitle, defa
           <small id="cleaning-selector-help">{selectedServices.length} selected</small>
         </fieldset>
         <div className="form-grid cleaning-form-grid">
-          <label><span>Property postcode / location *</span><input name="location" autoComplete="postal-code" required placeholder="Enter postcode or town/city" value={locationValue} onChange={(event) => { setLocationValue(event.target.value); clearStatus(); }} /></label>
-          <label>
-            <span>Property or premises type *</span>
-            <select name="propertyType" required defaultValue="" onChange={clearStatus}>
-              <option value="" disabled>Choose property type</option>
-              <option>Flat / apartment</option><option>Terraced house</option><option>Semi-detached house</option><option>Detached house</option><option>Office / commercial premises</option><option>Communal / managed property</option><option>Other</option>
-            </select>
-          </label>
+          <label className="field-wide"><span>Property postcode / location *</span><input name="location" autoComplete="postal-code" required placeholder="Enter postcode or town/city" value={locationValue} onChange={(event) => { setLocationValue(event.target.value); clearStatus(); }} /></label>
         </div>
+        <fieldset className="property-tiles field-wide">
+          <legend>Property or premises type *</legend>
+          <div>
+            {propertyTypes.map((type) => (
+              <label key={type}>
+                <input type="radio" name="propertyType" value={type} required onChange={clearStatus} />
+                <span>{type}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
       </section>
 
       <section className="form-step" data-form-step="2" hidden={currentStep !== 2} aria-label="Property details">
@@ -242,7 +247,7 @@ export function QuoteForm({ variant = "contact", serviceSlug, serviceTitle, defa
             ? <button className="button button--primary" type="button" onClick={goToNextStep}>Continue <ArrowRight size={18} /></button>
             : <button className="button button--primary" type="submit" disabled={isSubmitting}>{isSubmitting ? <LoaderCircle className="button-spinner" size={18} /> : <Send size={18} />}{isSubmitting ? "Sending..." : `Send ${variant === "service" ? "quote request" : "enquiry"}`}</button>}
         </div>
-        <p className={statusType === "idle" ? undefined : `form-status form-status--${statusType}`} aria-live="polite">{status || (currentStep < 3 ? "Your progress is kept while you complete these steps." : "Your details are used only to respond to this enquiry.")}</p>
+        <p className={statusType === "idle" ? undefined : `form-status form-status--${statusType}`} aria-live="polite">{status || <><CheckCircle2 size={15} aria-hidden="true" /> Free and no obligation. No payment details needed.</>}</p>
       </div>
     </form>
   );
