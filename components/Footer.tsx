@@ -26,9 +26,6 @@ export async function Footer() {
               <Link href="/blog">Blog</Link>
               <Link href="/about">About</Link>
               <Link href="/faqs">FAQs</Link>
-              <Link href="/deep-cleaning-checklist">Deep cleaning checklist</Link>
-              <Link href="/end-of-tenancy-cleaning-checklist">End of tenancy checklist</Link>
-              <Link href="/office-cleaning-lancashire">Office cleaning Lancashire</Link>
               <Link href="/join-us">Join us</Link>
               <Link href="/quote">Get a free quote</Link>
               <Link href="/contact">Contact us</Link>
@@ -42,8 +39,11 @@ export async function Footer() {
             </nav>
           </div>
           <div>
-            <h2>Advice categories</h2>
-            <nav aria-label="Cleaning advice categories">
+            <h2>Guides & advice</h2>
+            <nav aria-label="Cleaning guides and advice">
+              <Link href="/deep-cleaning-checklist">Deep cleaning checklist</Link>
+              <Link href="/end-of-tenancy-cleaning-checklist">End of tenancy checklist</Link>
+              <Link href="/office-cleaning-lancashire">Office cleaning Lancashire</Link>
               {categories.map((category) => <Link href={`/blog/category/${category.slug}`} key={category.slug}>{category.title}</Link>)}
               <Link className="footer__all-articles" href="/blog">Explore all articles <span aria-hidden="true">→</span></Link>
             </nav>

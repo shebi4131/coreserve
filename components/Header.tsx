@@ -8,6 +8,7 @@ import { lowestPrice, PRICES } from "@/lib/prices";
 import { Logo } from "@/components/Logo";
 import { serviceAreas } from "@/lib/areas";
 import { londonPages } from "@/lib/londonPages";
+import { officePages } from "@/lib/officePages";
 import { SocialIcon } from "@/components/SocialIcon";
 import { siteConfig } from "@/lib/site";
 
@@ -60,7 +61,7 @@ export function Header() {
   const [openMenu, setOpenMenu] = useState<"services" | "areas" | null>(null);
   const mobileMenuRef = useRef<HTMLDetailsElement>(null);
   const isActive = (href: string) => pathname === href
-    || (href === "/services" && pathname.startsWith("/services/"))
+    || (href === "/services" && (pathname.startsWith("/services/") || pathname.startsWith("/office-cleaning-") || pathname.includes("-checklist")))
     || (href === "/areas-we-cover" && (pathname.startsWith("/areas-we-cover/") || pathname.startsWith("/london/")))
     || (href === "/blog" && pathname.startsWith("/blog/"));
 
@@ -124,6 +125,13 @@ export function Header() {
                     </section>
                   ))}
                 </div>
+                <div className="areas-menu__london services-menu__extra" aria-label="Office cleaning by area and free guides">
+                  <span>Office cleaning</span>
+                  {officePages.map((page) => <Link className={pathname === `/${page.slug}` ? "is-active" : undefined} href={`/${page.slug}`} key={page.slug} onNavigate={closeMenus}>{page.name}</Link>)}
+                  <span className="services-menu__extra-gap">Free guides</span>
+                  <Link className={pathname === "/deep-cleaning-checklist" ? "is-active" : undefined} href="/deep-cleaning-checklist" onNavigate={closeMenus}>Deep cleaning checklist</Link>
+                  <Link className={pathname === "/end-of-tenancy-cleaning-checklist" ? "is-active" : undefined} href="/end-of-tenancy-cleaning-checklist" onNavigate={closeMenus}>End of tenancy checklist</Link>
+                </div>
                 <Link className="mega-menu__feature" href="/prices" onNavigate={closeMenus}><span>Prices from £{lowestPrice}</span><strong>See our full price list. Free itemised quotes, no hidden extras.</strong><ArrowRight size={18} /></Link>
               </div>
             </div>
@@ -153,6 +161,10 @@ export function Header() {
                   <span>Popular in London</span>
                   {londonPages.map((page) => <Link className={pathname === `/london/${page.slug}` ? "is-active" : undefined} aria-current={pathname === `/london/${page.slug}` ? "page" : undefined} href={`/london/${page.slug}`} key={page.slug} onNavigate={closeMenus}>{page.menuLabel}</Link>)}
                 </div>
+                <div className="areas-menu__london" aria-label="Office cleaning in Lancashire">
+                  <span>Office cleaning</span>
+                  {officePages.map((page) => <Link className={pathname === `/${page.slug}` ? "is-active" : undefined} href={`/${page.slug}`} key={page.slug} onNavigate={closeMenus}>{page.menuLabel}</Link>)}
+                </div>
                 <div className="areas-menu__footer">
                   <div><strong>Not sure which area?</strong><span>Check a postcode in seconds.</span></div>
                   <Link href="/areas-we-cover#coverage-checker" onNavigate={closeMenus}>Check coverage <ArrowRight size={16} /></Link>
@@ -170,6 +182,8 @@ export function Header() {
                 <Link className={isActive("/services") ? "is-active" : undefined} aria-current={pathname === "/services" ? "page" : undefined} href="/services">Services</Link>
                 {serviceGroups.map((group) => <div className="mobile-nav-group" key={group.title}><strong>{group.title}</strong><div>{group.links.map((service) => <Link className={pathname === service.href ? "is-active" : undefined} aria-current={pathname === service.href ? "page" : undefined} key={service.href} href={service.href} onNavigate={closeMenus}><service.icon size={16} strokeWidth={1.8} aria-hidden="true" /><span>{service.label}</span></Link>)}</div></div>)}
               </div>
+              <div className="mobile-nav-group"><strong>Office cleaning</strong><div>{officePages.map((page) => <Link className={pathname === `/${page.slug}` ? "is-active" : undefined} href={`/${page.slug}`} key={page.slug} onNavigate={closeMenus}><Building2 size={16} strokeWidth={1.8} aria-hidden="true" /><span>{page.name}</span></Link>)}</div></div>
+              <div className="mobile-nav-group"><strong>Free guides</strong><div><Link href="/deep-cleaning-checklist" onNavigate={closeMenus}><Sparkles size={16} strokeWidth={1.8} aria-hidden="true" /><span>Deep cleaning checklist</span></Link><Link href="/end-of-tenancy-cleaning-checklist" onNavigate={closeMenus}><KeyRound size={16} strokeWidth={1.8} aria-hidden="true" /><span>End of tenancy checklist</span></Link></div></div>
               <Link className={isActive("/prices") ? "is-active" : undefined} aria-current={isActive("/prices") ? "page" : undefined} href="/prices">Prices</Link>
               <div className="mobile-nav-areas">
                 <Link className={isActive("/areas-we-cover") ? "is-active" : undefined} aria-current={pathname === "/areas-we-cover" ? "page" : undefined} href="/areas-we-cover">Areas we cover</Link>
