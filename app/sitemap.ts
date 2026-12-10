@@ -3,6 +3,7 @@ import { canonicalUrl } from "@/lib/site";
 import { services } from "@/lib/services";
 import { serviceAreas } from "@/lib/areas";
 import { londonPages } from "@/lib/londonPages";
+import { officePages } from "@/lib/officePages";
 import { getBlogCategories, getBlogPosts } from "@/sanity/lib/fetch";
 
 export const dynamic = "force-static";
@@ -19,6 +20,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: canonicalUrl("/prices"), changeFrequency: "monthly", priority: 0.9 },
     { url: canonicalUrl("/end-of-tenancy-cleaning-checklist"), changeFrequency: "monthly", priority: 0.85 },
     { url: canonicalUrl("/deep-cleaning-checklist"), changeFrequency: "monthly", priority: 0.85 },
+    ...officePages.map((page) => ({ url: canonicalUrl(`/${page.slug}`), changeFrequency: "monthly" as const, priority: 0.85 })),
     { url: canonicalUrl("/areas-we-cover"), changeFrequency: "monthly", priority: 0.75 },
     { url: canonicalUrl("/about"), changeFrequency: "yearly", priority: 0.7 },
     { url: canonicalUrl("/faqs"), changeFrequency: "monthly", priority: 0.7 },

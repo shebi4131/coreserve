@@ -25,6 +25,8 @@ export type Service = {
   details?: readonly { heading: string; body: string }[];
   /** Optional related guide linked from the "What to expect" section. */
   guide?: { href: string; label: string };
+  /** Optional local pages linked from the "What to expect" section. */
+  areaLinks?: readonly { href: string; label: string }[];
   icon: typeof Sparkles;
 };
 
@@ -222,11 +224,12 @@ export const services: readonly Service[] = [
     ],
     detailsTitle: "Office and commercial cleaning in Preston and Lancashire",
     details: [
-      { heading: "Office Cleaning in Preston", body: "From city-centre offices to business parks in Fulwood, Preston Brook and Walton Summit, our Preston team keeps desks, kitchens, washrooms and meeting rooms clean on a schedule that fits around your working day. Early-morning, evening and weekend visits are available." },
+      { heading: "Office Cleaning in Preston", body: "From city-centre offices to business parks in Fulwood, Preston East and Walton Summit, our Preston team keeps desks, kitchens, washrooms and meeting rooms clean on a schedule that fits around your working day. Early-morning, evening and weekend visits are available." },
       { heading: "Office Cleaning in Blackburn", body: "We clean offices, showrooms and shared workspaces across Blackburn, Darwen and Accrington. Each site gets its own task list covering desks, floors, kitchens and washrooms, so the same standard is delivered at every visit, however often you book." },
       { heading: "Contract Cleaning for Businesses", body: "Regular contract cleaning starts with a short walk-round of your premises. We agree the tasks, frequency and access arrangements in writing, then review the specification with you as the business changes. No long-winded tenders and no hidden extras." },
       { heading: "Communal Areas and Managed Buildings", body: "Landlords, managing agents and housing providers use us for entrances, stairwells, corridors and bin stores in apartment blocks and managed buildings, with photos after each visit so you can see the work has been done without going on site." },
     ],
+    areaLinks: [{ href: "/office-cleaning-lancashire", label: "Office cleaning Lancashire" }, { href: "/office-cleaning-preston", label: "Office cleaning Preston" }, { href: "/office-cleaning-blackburn", label: "Office cleaning Blackburn" }],
     icon: Building2,
   },
   {
@@ -354,6 +357,17 @@ export const services: readonly Service[] = [
       { question: "Can you clean the hob and extractor too?", answer: "Yes. Hobs, splashbacks and extractor hoods can be added to the same visit. Tell us what you need in the quote form and each item is priced clearly." },
       { question: "Do I need to be at home?", answer: "No. Many customers leave a key or arrange access with their letting agent. We confirm how we get in and send completion photos when the job is finished." },
       { question: "Can other appliances be cleaned at the same time?", answer: "Yes. Microwave cleaning starts from £12, fridge-freezer cleaning from £25 and washing machine cleaning from £15, so the whole kitchen can be done in one visit." },
+      { question: "How long does oven cleaning take?", answer: "A single oven in average condition usually takes a couple of hours. Double ovens, range cookers and ovens with years of carbon build-up take longer, and we give you a time estimate with your quote." },
+      { question: "Can I use the oven straight after it has been cleaned?", answer: "Yes. Once the racks and trays are back in and the oven has been wiped down, it is ready to use. We will tell you if anything needs a little longer to dry." },
+      { question: "How often should an oven be professionally cleaned?", answer: "For most homes, once or twice a year keeps grease from baking on. Ovens used every day, or in rentals between tenants, benefit from a clean every few months or at each change of tenancy." },
+      { question: "Will a professional clean get rid of the smoke and burning smell?", answer: "In most cases, yes. That smell is usually old grease and food burning off the oven floor, fan cover and racks each time you cook. Removing the build-up normally stops it." },
+    ],
+    detailsTitle: "Oven cleaning: what to know",
+    details: [
+      { heading: "Oven cleaning prices", body: "Oven cleaning starts from £35 for a standard single oven. Double ovens, range cookers and ovens with heavy carbon build-up take longer and cost more. Your quote shows the oven, hob, extractor and any other appliances as separate lines, so you only pay for what you need." },
+      { heading: "What a professional oven clean covers", body: "Racks, shelves and trays are removed and degreased, and the walls, roof, floor and fan cover are cleaned inside. The door glass is cleaned inside and out, and the seals, controls and oven front are wiped. The hob, splashback and extractor can be added to the same visit." },
+      { heading: "Oven cleaning for end of tenancy", body: "The oven is often the first thing an inventory clerk opens, and a greasy oven is one of the most common cleaning deductions. If your check-in inventory says the oven was clean, add oven cleaning to your end of tenancy clean and it is photographed with the rest of the property." },
+      { heading: "Keeping it clean between cleans", body: "Use an oven liner or tray to catch drips, wipe up spills once the oven has cooled, and clean the door glass before marks bake on. Run the extractor while you cook and wash its filter regularly, as a greasy filter spreads grease around the kitchen." },
     ],
     icon: CookingPot,
   },
@@ -501,6 +515,16 @@ export const services: readonly Service[] = [
       { question: "How much does microwave cleaning cost?", answer: "Microwave cleaning starts from £12. Combination and built-in microwaves with heavy residue can cost more, and your quote confirms the price before booking." },
       { question: "Do you clean built-in and combination microwaves?", answer: "Yes. Built-in, freestanding and combination microwave ovens can all be cleaned. Tell us the type when you request a quote." },
       { question: "Can I add microwave cleaning to another service?", answer: "Yes. Most customers add it to oven, fridge or end-of-tenancy cleaning so the whole kitchen is done in one visit." },
+      { question: "How long does microwave cleaning take?", answer: "Most microwaves take well under an hour. Combination microwaves with a grill or heavy burnt-on residue can take longer, and we tell you before we start." },
+      { question: "Do you clean microwaves in offices and shared kitchens?", answer: "Yes. Office and staff-room microwaves get heavy use and are often the dirtiest appliance in the kitchen. They can be cleaned as a one-off or included in regular office cleaning." },
+      { question: "Can you remove burnt smells and yellow stains?", answer: "We degrease the cavity, door and vents, which removes the residue that causes most smells. Yellowing that has stained the plastic itself can fade rather than disappear, and we will tell you honestly what to expect." },
+    ],
+    detailsTitle: "Microwave cleaning: what to know",
+    details: [
+      { heading: "Microwave cleaning prices", body: "Microwave cleaning starts from £12. Built-in and combination microwaves, or ones with heavy burnt-on residue, can take longer and cost more. It is usually added to an oven, fridge or end of tenancy clean, so the whole kitchen is done in one visit." },
+      { heading: "What our microwave clean covers", body: "The turntable and roller ring are removed and washed. The walls, roof and floor of the cavity are degreased, along with the door glass, seals and frame. The control panel, handle, top and vents are cleaned, and built-in microwaves are cleaned in place." },
+      { heading: "Microwaves at end of tenancy", body: "Inventory clerks open the microwave door, especially in furnished lets. Splatter on the roof and a sticky turntable are easy to miss when you are packing up, so add microwave cleaning from £12 to your end of tenancy clean." },
+      { heading: "Office and staff-room microwaves", body: "Shared microwaves in offices and staff rooms get used several times a day and are rarely cleaned properly. We can clean them as part of regular office cleaning, or as a one-off alongside a deep clean of the staff kitchen." },
     ],
     icon: Microwave,
   },

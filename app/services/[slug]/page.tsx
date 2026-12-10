@@ -150,6 +150,7 @@ export default async function ServicePage({ params }: ServicePageProps) {
               {service.includes.map((item) => <li key={item}><Check size={18} /> <span>{item}</span></li>)}
             </ul>
             {service.guide ? <p><Link className="text-link" href={service.guide.href}>{service.guide.label} <ArrowRight size={17} /></Link></p> : null}
+            {service.areaLinks?.length ? <div className="service-area-links">{service.areaLinks.map((link) => <Link key={link.href} href={link.href}>{link.label} <ArrowRight size={15} /></Link>)}</div> : null}
           </article>
           <aside className="preparation-card">
             <ClipboardCheck />

@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ArrowRight, ArrowUpRight, Check, MapPin } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Building2, Check, MapPin } from "lucide-react";
 import { AreaLocationPicker } from "@/components/AreaLocationPicker";
 import { PostcodeChecker } from "@/components/PostcodeChecker";
 import { QuoteForm } from "@/components/QuoteForm";
 import { ServiceMark } from "@/components/ServiceMark";
 import { getServiceArea, serviceAreas } from "@/lib/areas";
 import { londonPages } from "@/lib/londonPages";
+import { officePages } from "@/lib/officePages";
 import { services } from "@/lib/services";
 import { canonicalUrl } from "@/lib/site";
 
@@ -76,6 +77,11 @@ export default async function AreaPage({ params }: AreaPageProps) {
           <AreaLocationPicker locations={area.locations} />
         </div>
       </section>
+      {area.slug === "preston" ? (
+        <section className="section section--compact related-areas">
+          <div className="shell"><div className="section-heading"><span className="eyebrow">Office cleaning</span><h2>Office cleaning in Lancashire.</h2></div><div className="related-area-grid">{officePages.map((page) => <Link href={`/${page.slug}`} key={page.slug}><Building2 size={19} /><div><small>Commercial cleaning</small><strong>{page.menuLabel}</strong></div><ArrowRight size={18} /></Link>)}</div></div>
+        </section>
+      ) : null}
       {area.slug === "london" ? (
         <section className="section section--compact related-areas">
           <div className="shell"><div className="section-heading"><span className="eyebrow">Popular in London</span><h2>London cleaning services.</h2></div><div className="related-area-grid related-area-grid--four">{londonPages.map((page) => <Link href={`/london/${page.slug}`} key={page.slug}><MapPin size={19} /><div><small>{page.menuDetail}</small><strong>{page.menuLabel}</strong></div><ArrowRight size={18} /></Link>)}</div></div>

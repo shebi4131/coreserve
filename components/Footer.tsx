@@ -28,6 +28,7 @@ export async function Footer() {
               <Link href="/faqs">FAQs</Link>
               <Link href="/deep-cleaning-checklist">Deep cleaning checklist</Link>
               <Link href="/end-of-tenancy-cleaning-checklist">End of tenancy checklist</Link>
+              <Link href="/office-cleaning-lancashire">Office cleaning Lancashire</Link>
               <Link href="/join-us">Join us</Link>
               <Link href="/quote">Get a free quote</Link>
               <Link href="/contact">Contact us</Link>
