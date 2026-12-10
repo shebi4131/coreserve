@@ -26,6 +26,8 @@ export async function Footer() {
               <Link href="/blog">Blog</Link>
               <Link href="/about">About</Link>
               <Link href="/faqs">FAQs</Link>
+              <Link href="/deep-cleaning-checklist">Deep cleaning checklist</Link>
+              <Link href="/end-of-tenancy-cleaning-checklist">End of tenancy checklist</Link>
               <Link href="/join-us">Join us</Link>
               <Link href="/quote">Get a free quote</Link>
               <Link href="/contact">Contact us</Link>

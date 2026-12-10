@@ -149,6 +149,7 @@ export default async function ServicePage({ params }: ServicePageProps) {
             <ul className="detail-list detail-list--large">
               {service.includes.map((item) => <li key={item}><Check size={18} /> <span>{item}</span></li>)}
             </ul>
+            {service.guide ? <p><Link className="text-link" href={service.guide.href}>{service.guide.label} <ArrowRight size={17} /></Link></p> : null}
           </article>
           <aside className="preparation-card">
             <ClipboardCheck />

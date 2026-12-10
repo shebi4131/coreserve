@@ -23,6 +23,8 @@ export type Service = {
   /** Optional longer-form sections shown on the service page as equal cards. */
   detailsTitle?: string;
   details?: readonly { heading: string; body: string }[];
+  /** Optional related guide linked from the "What to expect" section. */
+  guide?: { href: string; label: string };
   icon: typeof Sparkles;
 };
 
@@ -88,6 +90,7 @@ export const services: readonly Service[] = [
       { heading: "Move-Out Cleaning to Protect Your Deposit", body: "Tenants book us before the check-out inspection to leave the property spotless and documented. Landlords and letting agents use us between tenancies to prepare for viewings and new tenants. Dated photos and a written summary give everyone clear evidence of the condition the property was left in." },
       { heading: "End of Tenancy Cleaning Near You", body: "Our own teams cover Preston, Blackburn, Chorley, Blackpool and all of Lancashire; Manchester, Salford, Stockport and Bolton; Liverpool, St Helens and the Wirral; and Greater London. Elsewhere in the UK? Enter your postcode in the quote form and we will confirm the earliest date available." },
     ],
+    guide: { href: "/end-of-tenancy-cleaning-checklist", label: "End of tenancy cleaning checklist" },
     icon: KeyRound,
   },
   {
@@ -176,6 +179,7 @@ export const services: readonly Service[] = [
       { question: "Can this be arranged before moving in?", answer: "Yes. Share the key date and whether the property will be empty, furnished or recently renovated so the appropriate scope can be discussed." },
       { question: "Are interior windows and carpets included?", answer: "Yes. Interior window glass and sills, plus carpet and rug cleaning in the agreed rooms, are included when a deep-cleaning scope is confirmed. Safe access, material condition and any specialist stain treatment are reviewed before booking." },
     ],
+    guide: { href: "/deep-cleaning-checklist", label: "Deep cleaning checklist: room by room" },
     icon: Sparkles,
   },
   {
@@ -442,6 +446,17 @@ export const services: readonly Service[] = [
       { question: "Can you remove black mould from the door seal?", answer: "We clean the seal thoroughly to remove mould and trapped residue. Deep black staining that has soaked into the rubber can fade rather than disappear, and we will tell you honestly what to expect." },
       { question: "Why does my washing machine smell?", answer: "Smells usually come from mould and detergent residue in the door seal, drawer and drum, often from low-temperature washes. Cleaning these parts and running a hot maintenance wash normally removes the odour." },
       { question: "Is washing machine cleaning part of an end-of-tenancy clean?", answer: "It is listed separately so you only pay if it is needed. Letting agents often check the door seal and drawer, so it is a popular add-on to end-of-tenancy cleans." },
+      { question: "How often should a washing machine be cleaned?", answer: "Run an empty hot maintenance wash about once a month and wipe the door seal after heavy use. A full hand clean of the seal, drawer, drum and filter every few months, or whenever it starts to smell, keeps mould and limescale from building up." },
+      { question: "How long does washing machine cleaning take?", answer: "Most machines take under an hour. Heavy mould, thick detergent sludge or a blocked filter can take longer, and we tell you before we start if the machine needs extra time." },
+      { question: "Do you clean washer-dryers and top-loaders?", answer: "Yes. We clean front-loaders, washer-dryers and top-loaders. Tell us the make and type when you ask for a quote so we can plan the visit." },
+      { question: "Why are there black marks or grey residue on my clean washing?", answer: "That usually comes from mould and old detergent breaking away from the door seal or drawer during a wash. Cleaning those parts properly and running a hot maintenance cycle normally stops it." },
+    ],
+    detailsTitle: "Washing machine cleaning: what to know",
+    details: [
+      { heading: "Why washing machines start to smell", body: "Most washes now run at 30 or 40 degrees, which saves energy but lets detergent, fabric softener, skin and lint build up. Water sits in the door seal and drawer, and that damp residue grows mould and bacteria. The result is a musty smell, grey sludge in the drawer and black spots in the rubber seal." },
+      { heading: "What our washing machine clean covers", body: "We remove and clean the detergent drawer and its housing, work through every fold of the door seal, clean the drum, door glass and rim, and clear the filter where it can be reached safely. The outside, controls and top are wiped, and a hot maintenance wash is run where suitable." },
+      { heading: "Washing machine cleaning for end of tenancy", body: "Inventory clerks often pull out the detergent drawer and look inside the door seal. A mouldy seal or a drawer full of sludge is an easy deduction. Add washing machine cleaning from £15 to your end of tenancy clean and it is photographed with the rest of the property." },
+      { heading: "Keeping it fresh between cleans", body: "Leave the door and drawer slightly open after each wash so they can dry. Wipe the seal with a dry cloth, use the right amount of detergent, and run an empty hot wash once a month. Check your manual for how to clean the filter, as a blocked filter can cause smells and slow draining." },
     ],
     icon: WashingMachine,
   },
