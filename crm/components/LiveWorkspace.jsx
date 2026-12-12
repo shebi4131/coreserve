@@ -120,11 +120,11 @@ export default function LiveWorkspace() {
   const canReview = has(user, 'jobs.review');
   // Completed jobs: checklist, photos and job actions are locked for everyone except a Superadmin.
   const isSuper = !!user?.owner || user?.roleId === 'superadmin';
-  const locked = job?.status === 'Completed' && !isSuper;
   // A menu item shows only when the role holds its permission. Portal items follow the role itself (see explicit()).
   const allowed = nav.filter(([key]) => key === 'settings' || (key === 'access' && (has(user, 'roles.manage') || has(user, 'users.manage'))) || (portalPages.includes(key) ? explicit(user, pagePermission[key]) : has(user, pagePermission[key]))).map(([key]) => key);
   const auth = authPages.includes(page);
   const job = state.jobs.find(j => j.id === jobId);
+  const locked = job?.status === 'Completed' && !isSuper;
 
   async function refresh() { const me = await api('/me'); setUser(me.user); if (me.user) setState(await api('/state')); else setState(empty); }
   useEffect(() => { refresh().catch(e => setError(e.message)).finally(() => setReady(true)); }, []);
