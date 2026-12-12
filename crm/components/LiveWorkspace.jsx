@@ -118,6 +118,9 @@ export default function LiveWorkspace() {
   const [jobId, setJobId] = useState(''), [date, setDate] = useState(today()), [resetToken, setResetToken] = useState('');
   const notify = useToast(), tracking = useTracking();
   const canReview = has(user, 'jobs.review');
+  // Completed jobs: checklist, photos and job actions are locked for everyone except a Superadmin.
+  const isSuper = !!user?.owner || user?.roleId === 'superadmin';
+  const locked = job?.status === 'Completed' && !isSuper;
   // A menu item shows only when the role holds its permission. Portal items follow the role itself (see explicit()).
   const allowed = nav.filter(([key]) => key === 'settings' || (key === 'access' && (has(user, 'roles.manage') || has(user, 'users.manage'))) || (portalPages.includes(key) ? explicit(user, pagePermission[key]) : has(user, pagePermission[key]))).map(([key]) => key);
   const auth = authPages.includes(page);
@@ -298,6 +301,7 @@ export default function LiveWorkspace() {
             {page === 'jobs' && segments.length > 1 && (job ? <>
               <Link className="back-link" href="/jobs"><Icon name="ArrowLeft" size={16} />All jobs</Link>
               <PageHeading eyebrow={job.service} title={job.title} copy={[job.customer, job.address].filter(Boolean).join(' · ')}><Badge>{job.status}</Badge></PageHeading>
+              {job.status === 'Completed' && <p className="notice job-locked"><Icon name="Lock" size={16} />{locked ? 'This job is completed. The checklist, photos and job actions are locked. Price, payments and delivery can still be updated.' : 'This job is completed. As Superadmin you can still change the checklist, photos and job actions.'}</p>}
               <div className="detail-grid">
                 <div className="detail-col">
                   <section className="panel padded">
@@ -314,15 +318,15 @@ export default function LiveWorkspace() {
                     <div className="section-title"><h2>Job checklist</h2><span>{(job.checklist || []).filter(Boolean).length} of {checks.length} done</span></div>
                     <div className="progress-track" role="progressbar" aria-label="Checklist progress" aria-valuemin={0} aria-valuemax={checks.length} aria-valuenow={(job.checklist || []).filter(Boolean).length}><span style={{width: `${(job.checklist || []).filter(Boolean).length / checks.length * 100}%`}} /></div>
                     <div className="checklist">
-                      {checks.map((c, i) => <label key={c}><input type="checkbox" disabled={busy || job.status === 'Completed' || !has(user, 'jobs.work')} checked={!!job.checklist?.[i]} onChange={() => { const list = [...(job.checklist || Array(6).fill(false))]; list[i] = !list[i]; patchJob({checklist: list}); }} />{c}</label>)}
+                      {checks.map((c, i) => <label key={c}><input type="checkbox" disabled={busy || locked || !has(user, 'jobs.work')} checked={!!job.checklist?.[i]} onChange={() => { const list = [...(job.checklist || Array(6).fill(false))]; list[i] = !list[i]; patchJob({checklist: list}); }} />{c}</label>)}
                     </div>
                   </section>
                   <section className="panel padded">
                     <h2>Photo evidence</h2>
-                    <form className="upload-form" onSubmit={async e => { e.preventDefault(); const form = new FormData(e.currentTarget); const element = e.currentTarget; await run(async () => { await api(`/jobs/${job.id}/photos`, {method: 'POST', body: form}); element.reset(); }, 'Photo uploaded privately.'); }}>
-                      <Field name="stage" label="Evidence stage" options={['Before', 'After']} />
+                    <form className={`upload-form${locked ? ' is-locked' : ''}`} onSubmit={async e => { e.preventDefault(); const form = new FormData(e.currentTarget); const element = e.currentTarget; await run(async () => { await api(`/jobs/${job.id}/photos`, {method: 'POST', body: form}); element.reset(); }, 'Photo uploaded privately.'); }}>
+                      <fieldset className="plain-fieldset" disabled={locked}><Field name="stage" label="Evidence stage" options={['Before', 'After']} />
                       <label className="field"><span>Photograph</span><input type="file" name="file" accept="image/jpeg,image/png,image/webp" required /><small>JPG, PNG or WebP, up to 5 MB.</small></label>
-                      <button className="button" disabled={busy || job.status === 'Completed' || !has(user, 'evidence.upload')}><Icon name="Upload" size={17} />Upload evidence</button>
+                      <button className="button" disabled={busy || locked || !has(user, 'evidence.upload')}><Icon name="Upload" size={17} />Upload evidence</button></fieldset>
                     </form>
                     <div className="photo-grid">{state.evidence.filter(e => e.jobId === job.id).map(e => <figure key={e.id}><img src={`${API_ORIGIN}/api/media/${e.id}`} alt={`${e.stage}: ${e.name}`} /><figcaption>{e.stage} · {e.name}</figcaption></figure>)}</div>
                   </section>
@@ -344,6 +348,7 @@ export default function LiveWorkspace() {
                   </section>}
                   <section className="panel padded">
                     <h2>Job actions</h2>
+                    <fieldset className="plain-fieldset" disabled={locked}>
                     <div className="action-grid">
                       {has(user, 'jobs.work') && button('Start job', () => patchJob({status: 'In progress'}), false, 'Play')}
                       {has(user, 'jobs.work') && button('Submit for review', () => patchJob({status: 'Awaiting review'}), true, 'Send')}
@@ -362,6 +367,7 @@ export default function LiveWorkspace() {
                         ? <button className="button secondary" onClick={() => tracking.stop()}>Stop sharing</button>
                         : <button className="button secondary" disabled={tracking.busy || job.status !== 'In progress'} onClick={() => tracking.start(job)}>{tracking.busy ? 'Finding your location…' : 'Start sharing location'}</button>}
                     </div>}
+                    </fieldset>
                   </section>
                   <section className="panel padded">
                     <h2>Issues</h2>
