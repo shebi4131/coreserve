@@ -12,6 +12,7 @@ import {useTracking} from './TrackingProvider';
 import OperationsPage from './OperationsPage';
 import OperationsDashboard from './OperationsDashboard';
 import OperationsReports from './OperationsReports';
+import LeadsHub from './LeadsHub';
 import AuthScreen from './AuthScreen';
 import JobTracker from './JobTracker';
 import Pagination, {usePagination} from './Pagination';
@@ -23,11 +24,11 @@ const empty = {jobs: [], team: [], customers: [], properties: [], enquiries: [],
 const stages = ['Unassigned', 'Assigned', 'In progress', 'Awaiting review', 'Completed', 'Cancelled', 'Re-clean requested'];
 const today = () => new Date().toLocaleDateString('en-CA', {timeZone: 'Europe/London'});
 const navGroups = [
-  ['Overview', ['dashboard']],
-  ['1 · Plan & deliver', ['jobs', 'schedule', 'tracker', 'locations']],
-  ['2 · Clients & job history', ['enquiries', 'customers', 'properties']],
-  ['3 · Team & partners', ['cleaners', 'team', 'agents']],
-  ['4 · Review & admin', ['reports', 'catalog', 'access', 'settings']],
+  ['1 · Leads & sales', ['leads', 'enquiries', 'pipeline', 'quotes', 'followups', 'bookings', 'lead-reports']],
+  ['2 · Plan & deliver', ['dashboard', 'jobs', 'schedule', 'tracker', 'locations']],
+  ['3 · Clients', ['customers', 'properties']],
+  ['4 · Team & partners', ['cleaners', 'team', 'agents']],
+  ['5 · Review & admin', ['reports', 'catalog', 'access', 'settings']],
 ];
 const authPages = ['login', 'signup', 'forgot-password', 'auth'];
 
@@ -74,7 +75,7 @@ function JobsTable({jobs, state, user, onOpen, onEdit, busy, resetKey = '', page
 
 export default function LiveWorkspace() {
   const pathname = usePathname(), router = useRouter();
-  const segments = pathname.split('/').filter(Boolean), page = segments[0] || 'dashboard';
+  const segments = pathname.split('/').filter(Boolean), page = segments[0] || 'home';
   const [user, setUser] = useState(null), [state, setState] = useState(empty), [ready, setReady] = useState(false), [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(''), [error, setError] = useState(''), [drawer, setDrawer] = useState(null);
   const [query, setQuery] = useState(''), [filter, setFilter] = useState('All jobs'), [menu, setMenu] = useState(false), [collapsed, setCollapsed] = useState(false), [userMenu, setUserMenu] = useState(false);
@@ -89,6 +90,8 @@ export default function LiveWorkspace() {
   async function refresh() { const me = await api('/me'); setUser(me.user); if (me.user) setState(await api('/state')); else setState(empty); }
   useEffect(() => { refresh().catch(e => setError(e.message)).finally(() => setReady(true)); }, []);
   useEffect(() => { if (page === 'evidence') router.replace('/tracker'); }, [page, router]);
+  // Home: people who handle enquiries land on the Leads overview; everyone else on the operations overview.
+  useEffect(() => { if (page === 'home' && user) router.replace(has(user, 'enquiries.view') ? '/leads' : '/dashboard'); }, [page, user, router]);
   useEffect(() => { try { setCollapsed(localStorage.getItem('crm.sidebar') === 'collapsed'); } catch {} }, []);
   function toggleCollapsed() { const next = !collapsed; setCollapsed(next); try { localStorage.setItem('crm.sidebar', next ? 'collapsed' : 'expanded'); } catch {} }
   useEffect(() => { if (message) { notify(message); setMessage(''); } }, [message, notify]);
@@ -154,7 +157,7 @@ export default function LiveWorkspace() {
       await run(async () => {
         if (page === 'signup') { const r = await api('/signup', {method: 'POST', body: values}); setMessage(r.message); }
         else if (page === 'forgot-password') { const r = await api(resetToken ? '/reset' : '/reset-request', {method: 'POST', body: resetToken ? {token: resetToken, password: values.password} : values}); setMessage(r.message); }
-        else { await api('/login', {method: 'POST', body: values}); router.push('/dashboard'); }
+        else { await api('/login', {method: 'POST', body: values}); router.push('/'); }
       });
     };
     return <AuthScreen page={page} busy={busy} error={error} resetToken={resetToken} onSubmit={submit} />;
@@ -169,7 +172,7 @@ export default function LiveWorkspace() {
     <a className="skip" href="#main-content">Skip to content</a>
     <aside className={`sidebar ${menu ? 'mobile-open' : ''}`} aria-label="Workspace navigation">
       <div className="sidebar-top">
-        <Link href="/dashboard" className="sidebar-brand" aria-label="CoreServe Workspace overview">
+        <Link href="/" className="sidebar-brand" aria-label="CoreServe Workspace overview">
           <img className="brand-full" src="/brand/coreserve-logo-light.png" alt="" />
           <img className="brand-mark" src="/brand/coreserve-mark-light.png" alt="" />
         </Link>
@@ -196,7 +199,6 @@ export default function LiveWorkspace() {
         })}
       </nav>
       <div className="sidebar-bottom">
-        <Link href="/tour" className={page === 'tour' ? 'active' : ''} title={collapsed ? 'Workspace guide' : undefined}><Icon name="CircleHelp" size={18} /><span className="nav-text">Workspace guide</span></Link>
         <button className="signout" onClick={logout} title={collapsed ? 'Sign out' : undefined}><Icon name="LogOut" size={18} /><span className="nav-text">Sign out</span></button>
       </div>
     </aside>
@@ -224,11 +226,12 @@ export default function LiveWorkspace() {
       </header>
 
       <main className="content" id="main-content" tabIndex={-1}>
-        {!allowed.includes(page) && !['tour', 'notifications'].includes(page)
+        {page === 'home' ? null : !allowed.includes(page) && !['tour', 'notifications'].includes(page)
           ? <Empty text="Your role does not have access to this area." hint="Ask an administrator if you need access." icon="Lock" />
           : <>
             {page === 'dashboard' && <OperationsDashboard state={state} user={user} createJob={() => showRecord('jobs')} jobsTable={jobsTable} />}
             {['cleaners', 'agents', 'catalog', 'enquiries'].includes(page) && <OperationsPage page={page} state={state} user={user} refresh={refresh} />}
+            {['leads', 'pipeline', 'quotes', 'followups', 'bookings', 'lead-reports'].includes(page) && <LeadsHub key={page} page={page} state={state} user={user} refresh={refresh} />}
 
             {page === 'jobs' && segments.length === 1 && <>
               <PageHeading eyebrow="Job management" title={user.role === 'Cleaner' ? 'My jobs' : 'Jobs'} copy="Assignments and progress, with one clear next step.">

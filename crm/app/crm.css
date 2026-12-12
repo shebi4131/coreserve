@@ -168,6 +168,7 @@ label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;
 .workspace.collapsed .nav-text{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .workspace.collapsed .sidebar nav a,.workspace.collapsed .sidebar-bottom>a,.workspace.collapsed .signout{justify-content:center;padding-inline:0}
 .workspace.collapsed .sidebar nav a.active::before{left:-12px}
+.workspace.collapsed .sidebar nav{margin-inline:-12px;padding-inline:12px}
 .workspace.collapsed .nav-group+.nav-group{border-top:1px solid #ffffff10;padding-top:12px}
 .workspace.collapsed .workspace-main{margin-left:var(--sidebar-collapsed)}
 
@@ -783,3 +784,8 @@ dl.record-detail dd{margin:0;overflow-wrap:anywhere}
   .auth-story-body>p{display:none}
   .auth-legal{display:none}
 }
+
+/* Sidebar: the menu scrolls on its own so Sign out stays pinned at the bottom. */
+.sidebar{overflow:hidden}
+.sidebar nav{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:#ffffff24 transparent;margin-inline:-14px;padding-inline:14px}
+.sidebar-bottom{flex-shrink:0}

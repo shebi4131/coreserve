@@ -1,5 +1,6 @@
 import './crm.css';
 import './tracker.css';
+import './leads.css';
 import Providers from '../components/Providers';
 import Workspace from '../components/LiveWorkspace';
 export const metadata = { title: 'CoreServe Workspace', description: 'Private CoreServe operations workspace', robots: { index: false, follow: false } };

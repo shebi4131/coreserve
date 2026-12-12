@@ -22,6 +22,8 @@ export default function OperationsPage({page,state,user,refresh}){
  const pager=usePagination(filtered,{pageSize:10,resetKey:page+'|'+tab+'|'+status+'|'+query});
  async function perform(action,message){if(busy)return false;setBusy(true);try{await action();await refresh();notify(message);return true;}catch(e){notify(e.message,'error');return false;}finally{setBusy(false);}}
  function show(record=null,action='edit'){setConfirm(false);setDialog({record,action,kind:record?.collection||kind});}
+ const opened=useRef('');
+ useEffect(()=>{if(!leads)return;const params=new URLSearchParams(window.location.search),id=params.get('open');if(!id||opened.current===id)return;if(id==='new'){opened.current=id;show();return;}const record=records.find(r=>r.id===id);if(record){opened.current=id;show(record,params.get('action')==='book'&&record.collection!=='jobs'?'book':'edit');}},[leads,records]);
  const titles={enquiries:['PIPELINE & DELIVERY','Every enquiry. A clear next step.','From first contact to completed work, payment and review.'],cleaners:['PEOPLE & AVAILABILITY','Good people. Ready for great work.','Cleaner profiles, weekly availability and onboarding in one place.'],agents:['PARTNERSHIPS','Build your next working relationship.','Keep agency contacts, outreach and follow-ups organised.'],catalog:['WORKSPACE CATALOGUE','Make the details work together.','Manage service types and prices, property types and areas used throughout the CRM.']};
  const [eyebrow,title,copy]=titles[page];
  async function save(e){e.preventDefault();const data=readOperationForm(e.currentTarget,dialog.kind);const row=dialog.record;
