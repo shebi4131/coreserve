@@ -44,6 +44,7 @@ export default function OperationsDashboard({state, user, createJob, jobsTable})
   const totals = rows.reduce((a, r) => { const f = finance(r); for (const k of ['quote', 'paid', 'balance']) a[k] += f[k]; return a; }, {quote: 0, paid: 0, balance: 0});
   const profit = booked.reduce((sum, j) => sum + finance(j).profit, 0);
   const jobsToday = state.jobs.filter(j => j.date === today);
+  const jobsMonth = state.jobs.filter(j => (j.date || '').slice(0, 7) === today.slice(0, 7));
   const conversion = rows.length ? Math.round(booked.length / rows.length * 100) : 0;
   const collected = totals.quote ? Math.min(100, Math.round(totals.paid / totals.quote * 100)) : 0;
   const firstName = user.name.split(' ')[0];
@@ -52,7 +53,10 @@ export default function OperationsDashboard({state, user, createJob, jobsTable})
 
   const kpis = [
     {label: 'Open pipeline', value: rows.length, note: `${newLeads.length} new enquiries`, icon: Inbox, href: '/enquiries', tone: 'blue', visible: has(user, 'enquiries.view')},
-    {label: 'Jobs today', value: jobsToday.length, note: `${state.jobs.filter(j => j.status === 'In progress').length} in progress now`, icon: CalendarDays, href: '/schedule', tone: 'teal', visible: has(user, 'jobs.view')},
+    // Office roles see today's jobs; cleaners (who only see their own work) see this month's jobs.
+    has(user, 'jobs.view_all')
+      ? {label: 'Jobs today', value: jobsToday.length, note: `${state.jobs.filter(j => j.status === 'In progress').length} in progress now`, icon: CalendarDays, href: '/schedule', tone: 'teal', visible: has(user, 'jobs.view')}
+      : {label: 'Jobs this month', value: jobsMonth.length, note: `${jobsToday.length} today · ${jobsMonth.filter(j => j.status === 'Completed').length} completed · ${state.jobs.filter(j => j.status === 'In progress').length} in progress`, icon: CalendarDays, href: '/schedule', tone: 'teal', visible: has(user, 'jobs.view')},
     {label: 'Cleaners on board', value: cleaners.length, note: `${cleaners.filter(c => ['Available', 'Active'].includes(c.cleanerStatus)).length} available or active`, icon: Users, href: '/cleaners', tone: 'navy', visible: has(user, 'cleaners.view')},
     {label: 'Follow-ups due', value: leadDue.length + agentDue.length, note: `${leadDue.length} enquiries · ${agentDue.length} agencies`, icon: Clock3, href: leadDue.length ? '/enquiries' : '/agents', tone: leadDue.length + agentDue.length ? 'amber' : 'green', visible: has(user, 'enquiries.view') || has(user, 'agents.view')},
   ].filter(k => k.visible);

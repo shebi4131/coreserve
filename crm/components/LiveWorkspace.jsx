@@ -19,6 +19,8 @@ import JobTracker from './JobTracker';
 import {ContractorRequestForm, ContractorRequests, SubcontractorJobs} from './PartnerPortal';
 import Pagination, {usePagination} from './Pagination';
 import {MultiSelect, SelectEnhancer} from './SmartSelect';
+import {PhotoGallery, PhotoUploader} from './PhotoGallery';
+import Schedule from './Schedule';
 import {Avatar, Badge, Empty, Field, Icon, PageHeading} from './ui';
 import {DeliveryFields, JobBusinessFields, MoneyFields, PaymentsPanel, readOperationForm} from './OperationFields';
 import {finance, gbp} from '../lib/operations.mjs';
@@ -176,10 +178,10 @@ export default function LiveWorkspace() {
   }, [drawer]);
 
   async function run(action, success) {
-    if (busy) return;
+    if (busy) return false;
     setBusy(true); setError(''); setMessage('');
-    try { await action(); await refresh(); if (success) setMessage(success); }
-    catch (e) { setError(e.message); }
+    try { await action(); await refresh(); if (success) setMessage(success); return true; }
+    catch (e) { setError(e.message); return false; }
     finally { setBusy(false); }
   }
   async function logout() { await tracking.stop(true); await run(() => api('/logout', {method: 'POST'})); router.push('/login'); }
@@ -301,7 +303,6 @@ export default function LiveWorkspace() {
             {page === 'jobs' && segments.length > 1 && (job ? <>
               <Link className="back-link" href="/jobs"><Icon name="ArrowLeft" size={16} />All jobs</Link>
               <PageHeading eyebrow={job.service} title={job.title} copy={[job.customer, job.address].filter(Boolean).join(' · ')}><Badge>{job.status}</Badge></PageHeading>
-              {job.status === 'Completed' && <p className="notice job-locked"><Icon name="Lock" size={16} />{locked ? 'This job is completed. The checklist, photos and job actions are locked. Price, payments and delivery can still be updated.' : 'This job is completed. As Superadmin you can still change the checklist, photos and job actions.'}</p>}
               <div className="detail-grid">
                 <div className="detail-col">
                   <section className="panel padded">
@@ -323,12 +324,8 @@ export default function LiveWorkspace() {
                   </section>
                   <section className="panel padded">
                     <h2>Photo evidence</h2>
-                    <form className={`upload-form${locked ? ' is-locked' : ''}`} onSubmit={async e => { e.preventDefault(); const form = new FormData(e.currentTarget); const element = e.currentTarget; await run(async () => { await api(`/jobs/${job.id}/photos`, {method: 'POST', body: form}); element.reset(); }, 'Photo uploaded privately.'); }}>
-                      <fieldset className="plain-fieldset" disabled={locked}><Field name="stage" label="Evidence stage" options={['Before', 'After']} />
-                      <label className="field"><span>Photograph</span><input type="file" name="file" accept="image/jpeg,image/png,image/webp" required /><small>JPG, PNG or WebP, up to 5 MB.</small></label>
-                      <button className="button" disabled={busy || locked || !has(user, 'evidence.upload')}><Icon name="Upload" size={17} />Upload evidence</button></fieldset>
-                    </form>
-                    <div className="photo-grid">{state.evidence.filter(e => e.jobId === job.id).map(e => <figure key={e.id}><img src={`${API_ORIGIN}/api/media/${e.id}`} alt={`${e.stage}: ${e.name}`} /><figcaption>{e.stage} · {e.name}</figcaption></figure>)}</div>
+                    {has(user, 'evidence.upload') && <PhotoUploader job={job} count={state.evidence.filter(e => e.jobId === job.id).length} disabled={locked} busy={busy} run={run} />}
+                    <PhotoGallery photos={state.evidence.filter(e => e.jobId === job.id).sort((a, b) => String(a.created).localeCompare(String(b.created)))} empty="No photos uploaded for this job yet" />
                   </section>
                 </div>
                 <div className="detail-col">
@@ -379,32 +376,10 @@ export default function LiveWorkspace() {
             </> : <Empty text="Job not found or access denied." hint="Return to the job list and choose another job." icon="SearchX" />)}
 
             {page === 'schedule' && <>
-              <PageHeading eyebrow="Team calendar" title="Schedule" copy="Choose a day to see the work planned for it.">
+              <PageHeading eyebrow="Team calendar" title="Schedule" copy="Your jobs by day, week or month. Select a job to open it.">
                 {has(user, 'jobs.create') && button('Schedule a job', () => showRecord('jobs'), false, 'Plus')}
               </PageHeading>
-              <section className="panel schedule-bar">
-                <div className="schedule-nav">
-                  <button className="icon-button bordered" aria-label="Previous week" onClick={() => setDate(addDays(date, -7))}><Icon name="ChevronLeft" /></button>
-                  <strong>{new Intl.DateTimeFormat('en-GB', {month: 'long', year: 'numeric', timeZone: 'UTC'}).format(toDate(date))}</strong>
-                  <button className="icon-button bordered" aria-label="Next week" onClick={() => setDate(addDays(date, 7))}><Icon name="ChevronRight" /></button>
-                  <button className="button secondary small" onClick={() => setDate(today())}>Today</button>
-                  <label className="schedule-date"><span className="sr">Selected date</span><input type="date" value={date} onChange={e => e.target.value && setDate(e.target.value)} /></label>
-                </div>
-                <div className="day-tabs" role="group" aria-label="Days of the week">
-                  {week.map(d => {
-                    const count = state.jobs.filter(j => j.date === d).length, day = toDate(d);
-                    return <button key={d} className={`${d === date ? 'selected' : ''} ${d === today() ? 'is-today' : ''}`} aria-pressed={d === date} onClick={() => setDate(d)}>
-                      <small>{new Intl.DateTimeFormat('en-GB', {weekday: 'short', timeZone: 'UTC'}).format(day)}</small>
-                      <strong>{day.getUTCDate()}</strong>
-                      <span>{count ? `${count} job${count > 1 ? 's' : ''}` : 'Free'}</span>
-                    </button>;
-                  })}
-                </div>
-              </section>
-              <section className="panel">
-                <div className="panel-head"><h2>{new Intl.DateTimeFormat('en-GB', {dateStyle: 'full', timeZone: 'UTC'}).format(toDate(date))}</h2></div>
-                {jobsTable(state.jobs.filter(j => j.date === date), {resetKey: date})}
-              </section>
+              <Schedule jobs={state.jobs} date={date} setDate={setDate} today={today()} onOpen={openJob} assignee={j => assigneeName(j) === 'Unassigned' ? '' : assigneeName(j)} onCreate={has(user, 'jobs.create') ? () => showRecord('jobs') : null} />
             </>}
 
             {['customers', 'properties'].includes(page) && <>

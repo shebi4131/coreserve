@@ -10,6 +10,7 @@ import {checks} from '../lib/demo';
 import {has} from '../lib/permissions.mjs';
 import {finance, gbp} from '../lib/operations.mjs';
 import Pagination, {usePagination} from './Pagination';
+import {PhotoGallery} from './PhotoGallery';
 import {Avatar, Badge, Empty, PageHeading} from './ui';
 
 /** Main delivery stages, left to right, plus the two exception states. */
@@ -193,16 +194,15 @@ function JobDetail({job, p, state, user, busy, onPatch}) {
             {[['Before', p.before], ['After', p.after]].map(([label, list]) => (
               <div key={label} className="compare-col">
                 <div className="compare-head"><Badge>{label}</Badge><span>{list.length} photo{list.length === 1 ? '' : 's'}</span></div>
-                {list.length
-                  ? <div className="compare-photos">{list.map(e => <a key={e.id} href={`${API_ORIGIN}/api/media/${e.id}`} target="_blank" rel="noopener noreferrer"><img src={`${API_ORIGIN}/api/media/${e.id}`} alt={`${label}: ${e.name}`} loading="lazy" /><small>{fmtTime(e.created)}</small></a>)}</div>
-                  : <div className="compare-empty"><ImageOff size={22} /><span>No {label.toLowerCase()} photos yet</span></div>}
+                <PhotoGallery photos={list} showStage={false} empty={`No ${label.toLowerCase()} photos yet`} />
               </div>
             ))}
           </div>
         ) : <p className="muted-text">Your role cannot view job photographs.</p>}
       </section>
 
-      {!!activity.length && <section>
+      {/* Job activity is for office roles, not cleaners. */}
+      {!!activity.length && has(user, 'jobs.view_all') && <section>
         <h3>Job activity</h3>
         <ul className="mini-timeline">{activity.map(a => <li key={a.id}><strong>{a.action}</strong><small>{a.name} · {fmtTime(a.created)}</small></li>)}</ul>
       </section>}
