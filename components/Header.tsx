@@ -80,7 +80,7 @@ export function Header() {
     <>
       <div className="utility-bar">
         <div className="shell utility-bar__inner">
-          <p className="utility-bar__tagline"><b>End of tenancy, deep and office</b> cleaning across the UK · <b>Based in Preston, PR1</b></p>
+          <p className="utility-bar__tagline"><b>End of tenancy, deep and office</b> cleaning · <Link className="utility-bar__areas" href="/areas-we-cover">Across the UK <ArrowRight size={13} aria-hidden="true" /></Link></p>
           <div className="utility-bar__contact">
             {siteConfig.businessHours ? <span className="utility-bar__hours"><Clock3 size={15} aria-hidden="true" /> {siteConfig.businessHours}</span> : null}
             <a className="utility-bar__phone" href={siteConfig.phoneHref}><Phone size={15} aria-hidden="true" /> {siteConfig.phoneDisplay}</a>
@@ -109,6 +109,7 @@ export function Header() {
               <Link className={isActive("/services") ? "is-active" : undefined} aria-current={pathname === "/services" ? "page" : undefined} href="/services" onNavigate={closeMenus}>Services <ChevronDown size={15} aria-hidden="true" /></Link>
               <div className="services-menu" aria-label="Cleaning services">
                 <div className="mega-menu__heading"><div><span>Cleaning services</span><p>Start with the type of property or work.</p></div><Link href="/services" onNavigate={closeMenus}>View all services <ArrowRight size={15} /></Link></div>
+                <div className="mega-menu__body">
                 <div className="services-menu__groups">
                   {serviceGroups.map((group) => (
                     <section className="services-menu__group" key={group.title}>
@@ -125,12 +126,17 @@ export function Header() {
                     </section>
                   ))}
                 </div>
-                <div className="areas-menu__london services-menu__extra" aria-label="Office cleaning by area and free guides">
-                  <span>Office cleaning</span>
-                  {officePages.map((page) => <Link className={pathname === `/${page.slug}` ? "is-active" : undefined} href={`/${page.slug}`} key={page.slug} onNavigate={closeMenus}>{page.name}</Link>)}
-                  <span className="services-menu__extra-gap">Free guides</span>
-                  <Link className={pathname === "/deep-cleaning-checklist" ? "is-active" : undefined} href="/deep-cleaning-checklist" onNavigate={closeMenus}>Deep cleaning checklist</Link>
-                  <Link className={pathname === "/end-of-tenancy-cleaning-checklist" ? "is-active" : undefined} href="/end-of-tenancy-cleaning-checklist" onNavigate={closeMenus}>End of tenancy checklist</Link>
+                <div className="mega-menu__columns">
+                  <section aria-label="Office cleaning by area">
+                    <span><Building2 size={15} aria-hidden="true" /> Office cleaning by area</span>
+                    {officePages.map((page) => <Link className={pathname === `/${page.slug}` ? "is-active" : undefined} href={`/${page.slug}`} key={page.slug} onNavigate={closeMenus}>{page.name}<ArrowRight size={14} aria-hidden="true" /></Link>)}
+                  </section>
+                  <section aria-label="Free cleaning guides">
+                    <span><Sparkles size={15} aria-hidden="true" /> Free guides</span>
+                    <Link className={pathname === "/deep-cleaning-checklist" ? "is-active" : undefined} href="/deep-cleaning-checklist" onNavigate={closeMenus}>Deep cleaning checklist<ArrowRight size={14} aria-hidden="true" /></Link>
+                    <Link className={pathname === "/end-of-tenancy-cleaning-checklist" ? "is-active" : undefined} href="/end-of-tenancy-cleaning-checklist" onNavigate={closeMenus}>End of tenancy checklist<ArrowRight size={14} aria-hidden="true" /></Link>
+                  </section>
+                </div>
                 </div>
                 <Link className="mega-menu__feature" href="/prices" onNavigate={closeMenus}><span>Prices from £{lowestPrice}</span><strong>See our full price list. Free itemised quotes, no hidden extras.</strong><ArrowRight size={18} /></Link>
               </div>
@@ -147,7 +153,8 @@ export function Header() {
             >
               <Link className={isActive("/areas-we-cover") ? "is-active" : undefined} aria-current={pathname === "/areas-we-cover" ? "page" : undefined} href="/areas-we-cover" onNavigate={closeMenus}>Areas <ChevronDown size={15} aria-hidden="true" /></Link>
               <div className="areas-menu" aria-label="Cleaning service areas">
-                <div className="mega-menu__heading"><div><span>Areas we cover</span><p>Four priority hubs, with national enquiries considered.</p></div><Link href="/areas-we-cover" onNavigate={closeMenus}>Explore all areas <ArrowRight size={15} /></Link></div>
+                <div className="mega-menu__heading"><div><span>Areas we cover</span><p>Our own teams in four regions. UK-wide enquiries welcome.</p></div><Link href="/areas-we-cover" onNavigate={closeMenus}>Explore all areas <ArrowRight size={15} /></Link></div>
+                <div className="mega-menu__body">
                 <div className="areas-menu__grid">
                   {serviceAreas.map((area) => (
                     <Link className={pathname === `/areas-we-cover/${area.slug}` ? "is-active" : undefined} aria-current={pathname === `/areas-we-cover/${area.slug}` ? "page" : undefined} href={`/areas-we-cover/${area.slug}`} key={area.slug} onNavigate={closeMenus}>
@@ -157,13 +164,16 @@ export function Header() {
                     </Link>
                   ))}
                 </div>
-                <div className="areas-menu__london" aria-label="Popular London cleaning services">
-                  <span>Popular in London</span>
-                  {londonPages.map((page) => <Link className={pathname === `/london/${page.slug}` ? "is-active" : undefined} aria-current={pathname === `/london/${page.slug}` ? "page" : undefined} href={`/london/${page.slug}`} key={page.slug} onNavigate={closeMenus}>{page.menuLabel}</Link>)}
+                <div className="mega-menu__columns">
+                  <section aria-label="Popular London cleaning services">
+                    <span><MapPin size={15} aria-hidden="true" /> Popular in London</span>
+                    {londonPages.map((page) => <Link className={pathname === `/london/${page.slug}` ? "is-active" : undefined} aria-current={pathname === `/london/${page.slug}` ? "page" : undefined} href={`/london/${page.slug}`} key={page.slug} onNavigate={closeMenus}>{page.menuLabel}<ArrowRight size={14} aria-hidden="true" /></Link>)}
+                  </section>
+                  <section aria-label="Office cleaning in Lancashire">
+                    <span><Building2 size={15} aria-hidden="true" /> Office cleaning</span>
+                    {officePages.map((page) => <Link className={pathname === `/${page.slug}` ? "is-active" : undefined} href={`/${page.slug}`} key={page.slug} onNavigate={closeMenus}>{page.menuLabel}<ArrowRight size={14} aria-hidden="true" /></Link>)}
+                  </section>
                 </div>
-                <div className="areas-menu__london" aria-label="Office cleaning in Lancashire">
-                  <span>Office cleaning</span>
-                  {officePages.map((page) => <Link className={pathname === `/${page.slug}` ? "is-active" : undefined} href={`/${page.slug}`} key={page.slug} onNavigate={closeMenus}>{page.menuLabel}</Link>)}
                 </div>
                 <div className="areas-menu__footer">
                   <div><strong>Not sure which area?</strong><span>Check a postcode in seconds.</span></div>

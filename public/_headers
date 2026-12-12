@@ -26,3 +26,8 @@
 
 /_next/static/media/*
   X-Robots-Tag: noindex
+
+# The project's pages.dev address is a copy of the live site. Keep it out of Google
+# so only coreservegroup.co.uk is indexed (Search Console counted it as 53 links).
+https://:project.pages.dev/*
+  X-Robots-Tag: noindex, nofollow
