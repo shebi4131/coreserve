@@ -1,21 +1,22 @@
 'use client';
 import {useMemo, useState} from 'react';
 import Link from 'next/link';
-import {ArrowRight, CalendarClock, CheckCircle2, Clock3, Download, FileText, HandCoins, Inbox, MessageCircle, Phone, Search, TrendingUp} from 'lucide-react';
+import {ArrowRight, BriefcaseBusiness, CalendarCheck, CalendarClock, CheckCircle2, Clock3, Download, FileText, GripVertical, HandCoins, Inbox, MessageCircle, Phone, Plus, Search, XCircle} from 'lucide-react';
 import {api} from '../lib/api';
 import {has} from '../lib/permissions.mjs';
-import {finance, gbp, leadSources, paymentStatuses} from '../lib/operations.mjs';
-import {addDays, allLeads, breakdown, dailySeries, followupBuckets, hasQuote, inRange, isBooked, isLost, leadDate, leadStatus, monthKey, monthLabel, openStages, pipelineStages, ranges, shortDate, summary, ukToday} from '../lib/leads.mjs';
+import {customOptions, finance, gbp, leadSources} from '../lib/operations.mjs';
+import {addDays, allLeads, bookingDate, breakdown, dailySeries, followupBuckets, hasQuote, inRange, isBooked, isLost, leadDate, leadStatus, monthKey, monthLabel, openStages, pipelineStages, quoteDate, ranges, shortDate, summary, ukToday, withinRange} from '../lib/leads.mjs';
+import {BookingDialog, DeleteLeadDialog, LeadPicker, LostDialog, QuoteDialog} from './LeadDialogs';
 import {useToast} from './Toaster';
 import Pagination, {usePagination} from './Pagination';
 
-const stageTone = {'New': 'new', 'Contacted': 'contacted', 'Quote Sent': 'quote', 'Follow-up': 'follow', 'Booked': 'booked', 'Lost': 'lost', 'Not Interested': 'lost'};
+const stageTone = {'New': 'new', 'Contacted': 'contacted', 'Quote Sent': 'quote', 'Follow-up': 'follow', 'Booked': 'booked', 'Lost': 'lost', 'Not Interested': 'lost', 'Completed': 'booked'};
 const pageCopy = {
   leads: ['LEADS & SALES', 'Leads overview', 'Where your enquiries come from, how many turn into work and what needs doing today.'],
-  pipeline: ['LEADS & SALES', 'Pipeline', 'Every open lead by stage. Move a card when the conversation moves on.'],
-  quotes: ['LEADS & SALES', 'Quotes', 'Quotes waiting for an answer, and the ones you have won or lost.'],
-  followups: ['LEADS & SALES', 'Follow-ups', 'Who to call back, and when. Overdue first.'],
-  bookings: ['LEADS & SALES', 'Bookings & payments', 'Leads that became jobs, with what has been paid and what is still owed.'],
+  pipeline: ['LEADS & SALES', 'Pipeline', 'Each lead moves through these stages. Drag a card, or use Move to, when the conversation moves on.'],
+  quotes: ['LEADS & SALES', 'Quotes', 'How many quotes you sent and for how much, which were won, and why the others were not.'],
+  followups: ['LEADS & SALES', 'Follow-ups', 'Leads to call back, and when. Overdue first.'],
+  bookings: ['LEADS & SALES', 'Bookings', 'Leads you have booked. Create the job, assign it, then track the work and payments on the job.'],
   'lead-reports': ['LEADS & SALES', 'Lead reports', 'Which sources, services and areas bring work that converts.'],
 };
 
@@ -24,9 +25,12 @@ const waLink = phone => { const d = String(phone || '').replace(/\D/g, ''); retu
 
 function StageTag({status}) { return <span className={`lead-stage stage-${stageTone[status] || 'new'}`}>{status}</span>; }
 
-function RangeSelect({range, setRange}) {
-  return <label className="op-filter lead-range"><CalendarClock size={16} /><select aria-label="Date range" value={range} onChange={e => setRange(e.target.value)}>{ranges.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>;
+function RangeSelect({range, setRange, custom = false}) {
+  return <label className="op-filter lead-range"><CalendarClock size={16} /><select aria-label="Date range" value={range} onChange={e => setRange(e.target.value)}>{ranges.map(([v, l]) => <option key={v} value={v}>{l}</option>)}{custom && <option value="custom">Custom dates…</option>}</select></label>;
 }
+/** Pipeline columns: the lead stages, then Completed for jobs that are finished. */
+const boardStages = [...pipelineStages.slice(0, pipelineStages.indexOf('Booked') + 1), 'Completed', ...pipelineStages.slice(pipelineStages.indexOf('Booked') + 1)];
+const boardStage = r => r.collection === 'jobs' && r.status === 'Completed' ? 'Completed' : leadStatus(r);
 
 function Kpis({items}) {
   return <div className="dashboard-kpis" style={{'--cols': items.length}}>
@@ -118,24 +122,53 @@ function ContactButtons({r}) {
     {wa && <a className="icon-button small" href={wa} target="_blank" rel="noopener noreferrer" aria-label={'WhatsApp ' + (r.name || '')}><MessageCircle size={16} /></a>}</>;
 }
 
+
 export default function LeadsHub({page, state, user, refresh}) {
-  const notify = useToast(), today = ukToday(), financial = has(user, 'finance.view'), canEdit = has(user, 'enquiries.edit');
-  const [range, setRange] = useState('30'), [query, setQuery] = useState(''), [source, setSource] = useState('All'), [tab, setTab] = useState('open'), [pay, setPay] = useState('All'), [busy, setBusy] = useState('');
+  const notify = useToast(), today = ukToday(), financial = has(user, 'finance.view'), seeQuotes = financial || has(user, 'quotes.view'), canEdit = has(user, 'enquiries.edit');
+  const canQuote = canEdit && has(user, 'quotes.manage'), canBook = canEdit && has(user, 'bookings.manage');
+  const [range, setRange] = useState(page === 'pipeline' ? 'all' : '30'), [from, setFrom] = useState(''), [to, setTo] = useState(''), [query, setQuery] = useState(''), [source, setSource] = useState('All'), [tab, setTab] = useState('all'), [busy, setBusy] = useState(false);
+  const [dialog, setDialog] = useState(null), [dragId, setDragId] = useState(''), [over, setOver] = useState('');
   const leads = useMemo(() => allLeads(state), [state]);
+  const sources = [...new Set([...leadSources.filter(s => s !== 'Other'), ...customOptions(state, 'leadSources'), 'Other'])];
   const matches = r => (source === 'All' || (r.source || 'Other') === source) && Object.values(r).filter(v => typeof v === 'string').join(' ').toLowerCase().includes(query.toLowerCase());
   const [eyebrow, title, copy] = pageCopy[page];
 
-  async function patch(r, changes, message) {
-    if (busy) return; setBusy(r.id);
-    try { await api(r.collection === 'jobs' ? '/operations/jobs/' + r.id : '/records/enquiries/' + r.id, {method: 'PATCH', body: {...changes, version: r.version}}); await refresh(); notify(message); }
-    catch (e) { notify(e.message, 'error'); } finally { setBusy(''); }
+  async function perform(action, message) {
+    if (busy) return false; setBusy(true);
+    try { await action(); await refresh(); notify(message); return true; }
+    catch (e) { notify(e.message, 'error'); return false; }
+    finally { setBusy(false); }
   }
-  const editable = r => r.collection === 'jobs' ? has(user, 'jobs.edit') : canEdit;
+  // Leads save to the lead record; once booked into a job, the follow-up date lives on the job.
+  const patch = (r, changes, message) => perform(() => api((r.collection === 'jobs' ? '/operations/jobs/' : '/records/enquiries/') + r.id, {method: 'PATCH', body: {...changes, version: r.version}}), message);
+  const canMove = r => r.collection !== 'jobs' && canEdit;
+  /** Move one lead to another stage. Quote, booking and lost each ask for their details first. */
+  function move(r, stage) {
+    if (!stage || !canMove(r) || stage === leadStatus(r)) return;
+    if (stage === 'Booked') { if (canBook) setDialog({type: 'book', lead: r}); else notify('Your role cannot book leads.', 'error'); return; }
+    if (stage === 'Quote Sent' && canQuote && !hasQuote(r)) { setDialog({type: 'quote', lead: r}); return; }
+    if (['Lost', 'Not Interested'].includes(stage)) { setDialog({type: 'lost', lead: r, stage}); return; }
+    patch(r, {leadStatus: stage}, `${r.name || 'Lead'} moved to ${stage}.`);
+  }
+  const close = () => setDialog(null);
+  // Pickers list every lead that is not booked yet (and has not become a job).
+  const openLeads = leads.filter(r => r.collection !== 'jobs' && !isBooked(r));
+  const modal = dialog && <>
+    {dialog.type === 'book' && <BookingDialog lead={dialog.lead} state={state} user={user} perform={perform} busy={busy} onClose={close} />}
+    {dialog.type === 'quote' && <QuoteDialog lead={dialog.lead} perform={perform} busy={busy} onClose={close} />}
+    {dialog.type === 'lost' && <LostDialog lead={dialog.lead} stage={dialog.stage} state={state} perform={perform} busy={busy} onClose={close} />}
+    {dialog.type === 'delete' && <DeleteLeadDialog lead={dialog.lead} perform={perform} busy={busy} onClose={close} />}
+    {dialog.type === 'pick-quote' && <LeadPicker title="Add a quote to which lead?" leads={openLeads} empty="No leads to quote. Add the lead first from All leads." onClose={close} onPick={lead => setDialog({type: 'quote', lead})} />}
+    {dialog.type === 'pick-book' && <LeadPicker title="Which lead was booked?" leads={openLeads} empty="No open leads to book." onClose={close} onPick={lead => setDialog({type: 'book', lead})} />}
+  </>;
 
+  const extra = page === 'quotes' && canQuote ? <button className="button secondary" onClick={() => setDialog({type: 'pick-quote'})}><Plus size={16} />Add a quote</button>
+    : page === 'bookings' && canBook ? <button className="button secondary" onClick={() => setDialog({type: 'pick-book'})}><CalendarCheck size={16} />Book a lead</button> : null;
   const heading = <div className="page-heading"><div><span className="eyebrow">{eyebrow}</span><h1>{title}</h1><p>{copy}</p></div>
-    <div className="page-actions">{['leads', 'bookings', 'lead-reports'].includes(page) && <RangeSelect range={range} setRange={setRange} />}{has(user, 'enquiries.create') && <Link className="button" href="/enquiries/?open=new">Add enquiry</Link>}</div></div>;
+    <div className="page-actions">{['leads', 'pipeline', 'quotes', 'bookings', 'lead-reports'].includes(page) && <RangeSelect range={range} setRange={setRange} custom={page === 'pipeline'} />}
+      {page === 'pipeline' && range === 'custom' && <div className="date-span"><label><span>From</span><input type="date" value={from} max={to || undefined} onChange={e => setFrom(e.target.value)} /></label><label><span>To</span><input type="date" value={to} min={from || undefined} onChange={e => setTo(e.target.value)} /></label></div>}{extra}{page === 'leads' && has(user, 'enquiries.create') && <Link className="button" href="/enquiries/?open=new">Add lead</Link>}</div></div>;
   const toolbar = <div className="op-toolbar"><label className="op-search"><Search size={18} /><input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search name, phone, postcode or service…" aria-label="Search leads" /></label>
-    <label className="op-filter"><Inbox size={16} /><select aria-label="Lead source" value={source} onChange={e => setSource(e.target.value)}>{['All', ...leadSources].map(s => <option key={s} value={s}>{s === 'All' ? 'All sources' : s}</option>)}</select></label></div>;
+    <label className="op-filter"><Inbox size={16} /><select aria-label="Lead source" value={source} onChange={e => setSource(e.target.value)}>{['All', ...sources].map(s => <option key={s} value={s}>{s === 'All' ? 'All sources' : s}</option>)}</select></label></div>;
 
   /* ---------- Overview ---------- */
   if (page === 'leads') {
@@ -144,9 +177,9 @@ export default function LeadsHub({page, state, user, refresh}) {
     const recent = [...rows].sort((a, b) => leadDate(b).localeCompare(leadDate(a))).slice(0, 6);
     const kpis = [
       {label: 'New leads', value: s.total, note: `${s.fresh} still to contact`, icon: Inbox, href: '/enquiries', tone: 'blue'},
-      {label: 'Quotes sent', value: s.quotesSent, note: `${s.quoted} leads with a price`, icon: FileText, href: '/quotes', tone: 'navy'},
+      {label: 'Quotes sent', value: s.quotesSent, note: seeQuotes ? `${gbp(s.quotedValue)} quoted` : 'Leads with a quote', icon: FileText, href: seeQuotes ? '/quotes' : '/pipeline', tone: 'navy'},
       {label: 'Booked', value: s.booked, note: `${s.conversion}% of leads converted`, icon: CheckCircle2, href: '/bookings', tone: 'green'},
-      ...(financial ? [{label: 'Quoted value', value: gbp(s.quotedValue), note: `${gbp(s.bookedValue)} booked`, icon: HandCoins, href: '/quotes', tone: 'teal'}] : []),
+      ...(seeQuotes ? [{label: 'Booked value', value: gbp(s.bookedValue), note: 'Agreed prices of booked leads', icon: HandCoins, href: '/bookings', tone: 'teal'}] : []),
       {label: 'Follow-ups due', value: dueNow.length, note: `${due.overdue.length} overdue · ${due.today.length} today`, icon: Clock3, href: '/followups', tone: dueNow.length ? 'amber' : 'green'},
     ];
     return <>{heading}<Kpis items={kpis} />
@@ -165,78 +198,113 @@ export default function LeadsHub({page, state, user, refresh}) {
     </>;
   }
 
-  /* ---------- Pipeline board ---------- */
+  /* ---------- Pipeline board: one card per lead, dragged or moved between stages ---------- */
   if (page === 'pipeline') {
-    const rows = leads.filter(matches);
+    // Date filter uses the date each lead came in.
+    const dated = range === 'custom' ? leads.filter(r => { const d = leadDate(r); return d && (!from || d >= from) && (!to || d <= to); }) : inRange(leads, range);
+    const rows = dated.filter(matches);
+    const drop = stage => e => { e.preventDefault(); const r = rows.find(x => x.id === (dragId || e.dataTransfer.getData('text/plain'))); setDragId(''); setOver(''); if (r) move(r, stage); };
     return <>{heading}{toolbar}
+      {canEdit && <p className="pipeline-hint"><GripVertical size={15} />Drag a card to another stage, or use <strong>Move to</strong>. Quote sent, Booked and Lost ask for their details. Jobs move to Completed when the job is marked complete.<span className="pipeline-count">{rows.length} lead{rows.length === 1 ? '' : 's'} shown</span></p>}
       <div className="pipeline-board">
-        {pipelineStages.map(stage => {
-          const cards = rows.filter(r => leadStatus(r) === stage).sort((a, b) => leadDate(b).localeCompare(leadDate(a)));
+        {boardStages.map(stage => {
+          const cards = rows.filter(r => boardStage(r) === stage).sort((a, b) => leadDate(b).localeCompare(leadDate(a)));
           const value = cards.reduce((a, r) => a + finance(r).quote, 0);
-          return <section className={`pipeline-col col-${stageTone[stage]}`} key={stage} aria-label={stage}>
-            <header><StageTag status={stage} /><strong>{cards.length}</strong>{financial && value > 0 && <small>{gbp(value)}</small>}</header>
+          return <section className={`pipeline-col col-${stageTone[stage]}${over === stage ? ' drop-over' : ''}`} key={stage} aria-label={stage}
+            onDragOver={e => { if (dragId && stage !== 'Completed') { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; if (over !== stage) setOver(stage); } }}
+            onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOver(o => o === stage ? '' : o); }}
+            onDrop={drop(stage)}>
+            <header><StageTag status={stage} /><strong>{cards.length}</strong>{seeQuotes && value > 0 && <small>{gbp(value)}</small>}</header>
             <div className="pipeline-cards">
-              {cards.slice(0, 40).map(r => <article className="pipeline-card" key={r.id}>
-                <Link className="text-link" href={openHref(r)}>{r.name || r.customer || 'Unnamed lead'}</Link>
+              {cards.slice(0, 40).map(r => <article className={`pipeline-card${dragId === r.id ? ' dragging' : ''}${canMove(r) ? ' movable' : ''}`} key={r.id} draggable={canMove(r) && !busy}
+                onDragStart={e => { e.dataTransfer.setData('text/plain', r.id); e.dataTransfer.effectAllowed = 'move'; setDragId(r.id); }}
+                onDragEnd={() => { setDragId(''); setOver(''); }}>
+                <Link className="text-link" href={openHref(r)} draggable={false}>{r.name || r.customer || 'Unnamed lead'}</Link>
                 <small>{r.service || 'Service to confirm'}</small>
                 <small>{[r.area, r.postcode].filter(Boolean).join(' ') || 'Area to confirm'} · {shortDate(leadDate(r)) || 'No date'}</small>
-                <div className="pipeline-meta">{financial && hasQuote(r) && <b>{gbp(finance(r).quote)}</b>}{r.followupDate && <span className={r.followupDate <= today ? 'op-tag overdue' : 'op-tag'}>{shortDate(r.followupDate)}</span>}<span className="muted">{r.source || 'Other'}</span></div>
-                {r.collection !== 'jobs' && editable(r) && <select aria-label={`Move ${r.name} to another stage`} value={stage} disabled={busy === r.id} onChange={e => e.target.value === 'Booked' ? (window.location.href = openHref(r, 'book')) : patch(r, {leadStatus: e.target.value}, `${r.name} moved to ${e.target.value}.`)}>
-                  {pipelineStages.map(s => <option key={s} value={s}>{s === 'Booked' ? 'Book a job…' : 'Move to ' + s}</option>)}
+                <div className="pipeline-meta">{seeQuotes && finance(r).quote > 0 && <b>{gbp(finance(r).quote)}</b>}{r.followupDate && r.collection !== 'jobs' && <span className={r.followupDate <= today ? 'op-tag overdue' : 'op-tag'}>{shortDate(r.followupDate)}</span>}<span className="muted">{r.source || 'Other'}</span></div>
+                {r.collection === 'jobs' ? <small className="pipeline-job"><BriefcaseBusiness size={13} />Job · {r.status}</small>
+                  : leadStatus(r) === 'Booked' && canBook ? <button className="chip-button" disabled={busy} onClick={() => setDialog({type: 'book', lead: r})}>Create job</button> : null}
+                {(stage === 'Lost' || stage === 'Not Interested') && r.lostReason && <small className="muted">{r.lostReason}</small>}
+                {canMove(r) && <select aria-label={`Move ${r.name} to another stage`} value="" disabled={busy} onChange={e => move(r, e.target.value)}>
+                  <option value="">Move to…</option>
+                  {pipelineStages.filter(s => s !== stage).map(s => <option key={s} value={s}>{s === 'Booked' ? 'Booked (create job)' : s}</option>)}
                 </select>}
               </article>)}
               {cards.length > 40 && <Link className="text-link" href="/enquiries">+{cards.length - 40} more in All leads</Link>}
-              {!cards.length && <p className="pipeline-empty">No leads</p>}
+              {!cards.length && <p className="pipeline-empty">{dragId && stage !== 'Completed' ? 'Drop here' : stage === 'Completed' ? 'Completed jobs show here' : 'No leads'}</p>}
             </div>
           </section>;
         })}
       </div>
+      {modal}
     </>;
   }
 
-  /* ---------- Quotes ---------- */
+  /* ---------- Quotes: what was quoted, what was won, and why the rest was not ---------- */
   if (page === 'quotes') {
-    const quoted = leads.filter(r => hasQuote(r) || leadStatus(r) === 'Quote Sent');
-    const groups = {open: quoted.filter(r => openStages.includes(leadStatus(r))), won: quoted.filter(isBooked), lost: quoted.filter(isLost)};
-    const rows = groups[tab].filter(matches).sort((a, b) => (a.followupDate || '9').localeCompare(b.followupDate || '9'));
-    const decided = groups.won.length + groups.lost.length, openValue = groups.open.reduce((a, r) => a + finance(r).quote, 0);
-    const pager = usePaginationSafe(rows, tab + source + query);
+    const quoted = withinRange(leads.filter(hasQuote), range, quoteDate);
+    const groups = {all: quoted, waiting: quoted.filter(r => openStages.includes(leadStatus(r))), won: quoted.filter(isBooked), lost: quoted.filter(isLost)};
+    const value = list => list.reduce((a, r) => a + finance(r).quote, 0);
+    const decided = groups.won.length + groups.lost.length, view = groups[tab] ? tab : 'all';
+    const rows = groups[view].filter(matches).sort((a, b) => quoteDate(b).localeCompare(quoteDate(a)));
+    const pager = usePaginationSafe(rows, view + source + query + range);
+    const reasons = breakdown(groups.lost, r => r.lostReason || '', 'Reason not recorded');
+    const reasonMax = Math.max(1, ...reasons.map(r => r.total));
+    const tile = (label, list, note) => <div><span>{label}</span><strong>{list.length}</strong>{(seeQuotes || note) && <small>{[seeQuotes ? gbp(value(list)) : '', note].filter(Boolean).join(' · ')}</small>}</div>;
     return <>{heading}
-      <div className="op-mini-stats"><div><span>Open quotes</span><strong>{groups.open.length}</strong></div>{financial && <div><span>Open quote value</span><strong>{gbp(openValue)}</strong></div>}{financial && <div><span>Average quote</span><strong>{gbp(quoted.length ? quoted.reduce((a, r) => a + finance(r).quote, 0) / quoted.length : 0)}</strong></div>}<div><span>Win rate</span><strong>{decided ? Math.round(groups.won.length / decided * 100) : 0}%</strong></div></div>
-      <div className="op-tabs">{[['open', 'Waiting for answer'], ['won', 'Won'], ['lost', 'Lost']].map(([k, l]) => <button key={k} className={tab === k ? 'selected' : ''} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}<span>{groups[k].length}</span></button>)}</div>
-      {toolbar}
-      <section className="panel op-table"><div className="table-scroll"><table><thead><tr><th>Customer</th><th>Work & area</th>{financial && <th>Quote</th>}<th>Status</th><th>Follow-up</th><th /></tr></thead><tbody>
-        {pager.items.map(r => <tr key={r.id}>
-          <td><Link className="text-link" href={openHref(r)}>{r.name || r.customer}</Link><small>{r.ref} · {r.source || 'Other'}</small><small>Received {shortDate(leadDate(r)) || '—'}</small></td>
-          <td><strong>{r.service || 'Service to confirm'}</strong><small>{[r.area, r.postcode].filter(Boolean).join(' ')}</small></td>
-          {financial && <td>{hasQuote(r) ? <strong>{gbp(finance(r).quote)}</strong> : <span className="muted">Price not entered</span>}</td>}
-          <td><StageTag status={leadStatus(r)} /></td>
-          <td>{r.followupDate ? <span className={r.followupDate <= today ? 'op-tag overdue' : 'op-tag'}>{shortDate(r.followupDate)}</span> : <span className="muted">Not set</span>}</td>
-          <td><div className="op-row-actions">{tab === 'open' && r.collection !== 'jobs' && editable(r) ? <>
-            {has(user, 'jobs.create') && <Link className="button secondary" href={openHref(r, 'book')}>Book</Link>}
-            <button className="text-link" disabled={busy === r.id} onClick={() => patch(r, {followupDate: addDays(today, 2), leadStatus: 'Follow-up'}, 'Follow-up set for ' + shortDate(addDays(today, 2)) + '.')}>Chase in 2 days</button>
-            <button className="text-link danger" disabled={busy === r.id} onClick={() => patch(r, {leadStatus: 'Lost'}, r.name + ' marked as lost.')}>Lost</button>
-          </> : <Link className="text-link" href={openHref(r)}>Open</Link>}</div></td>
-        </tr>)}
-      </tbody></table></div><Pagination pager={pager} label="quotes" />{!rows.length && <div className="op-empty"><FileText size={28} /><h3>No quotes here.</h3><p>Add a quote amount to a lead and it appears in this list.</p></div>}</section>
+      <div className="op-mini-stats quote-stats">
+        {tile('Quotes sent', groups.all)}
+        {tile('Won', groups.won, decided ? Math.round(groups.won.length / decided * 100) + '% win rate' : '')}
+        {tile('Lost', groups.lost)}
+        {tile('Waiting for answer', groups.waiting)}
+      </div>
+      <div className="quote-layout">
+        <div>
+          <div className="op-tabs">{[['all', 'All quotes'], ['waiting', 'Waiting'], ['won', 'Won'], ['lost', 'Lost']].map(([k, l]) => <button key={k} className={view === k ? 'selected' : ''} aria-pressed={view === k} onClick={() => setTab(k)}>{l}<span>{groups[k].length}</span></button>)}</div>
+          {toolbar}
+          <section className="panel op-table"><div className="table-scroll"><table><thead><tr><th>Customer</th><th>Work & area</th>{seeQuotes && <th>Quote</th>}<th>Sent</th><th>Outcome</th><th /></tr></thead><tbody>
+            {pager.items.map(r => <tr key={r.id}>
+              <td><Link className="text-link" href={openHref(r)}>{r.name || r.customer}</Link><small>{r.ref} · {r.source || 'Other'}</small></td>
+              <td><strong>{r.service || 'Service to confirm'}</strong><small>{[r.area, r.postcode].filter(Boolean).join(' ')}</small>{r.quoteNotes && <small>{r.quoteNotes}</small>}</td>
+              {seeQuotes && <td>{finance(r).quote ? <strong>{gbp(finance(r).quote)}</strong> : <span className="muted">Amount not entered</span>}</td>}
+              <td>{shortDate(quoteDate(r)) || '—'}</td>
+              <td><StageTag status={leadStatus(r)} />{isLost(r) && <small>{r.lostReason || 'Reason not recorded'}</small>}{isBooked(r) && <small>{r.collection === 'jobs' ? 'Job created' : 'Job to create'}</small>}</td>
+              <td><div className="op-row-actions">{openStages.includes(leadStatus(r)) && r.collection !== 'jobs' && canEdit ? <>
+                {canBook && <button className="button secondary" disabled={busy} onClick={() => setDialog({type: 'book', lead: r})}>Won – book</button>}
+                <button className="text-link" disabled={busy} onClick={() => patch(r, {followupDate: addDays(today, 2), leadStatus: 'Follow-up'}, 'Follow-up set for ' + shortDate(addDays(today, 2)) + '.')}>Chase in 2 days</button>
+                <button className="text-link danger" disabled={busy} onClick={() => setDialog({type: 'lost', lead: r, stage: 'Lost'})}><XCircle size={14} />Lost</button>
+              </> : <Link className="text-link" href={openHref(r)}>Open</Link>}</div></td>
+            </tr>)}
+          </tbody></table></div><Pagination pager={pager} label="quotes" />{!rows.length && <div className="op-empty"><FileText size={28} /><h3>No quotes here.</h3><p>Record each quote you send with Add a quote, or from the lead. Fresh leads do not need one.</p></div>}</section>
+        </div>
+        <Panel title="Why quotes were lost" sub={groups.lost.length ? `${groups.lost.length} lost${seeQuotes ? ' · ' + gbp(value(groups.lost)) : ''}` : 'No lost quotes in this period'} className="lost-reasons">
+          {reasons.length ? <div className="reason-bars">{reasons.map(g => <div className="reason-row" key={g.name} title={`${g.name}: ${g.total}`}>
+            <span className="reason-name">{g.name}</span>
+            <span className="reason-track"><span style={{width: `${g.total / reasonMax * 100}%`}} /></span>
+            <strong>{g.total}</strong>{seeQuotes && <small>{gbp(g.quotedValue)}</small>}
+          </div>)}</div> : <p className="muted">When you mark a quote as lost, choose the reason. It shows here.</p>}
+        </Panel>
+      </div>
+      {modal}
     </>;
   }
 
   /* ---------- Follow-ups ---------- */
   if (page === 'followups') {
     const b = followupBuckets(leads.filter(matches));
-    const sections = [['overdue', 'Overdue', 'amber'], ['today', 'Today', 'blue'], ['week', 'Next 7 days', 'navy'], ['later', 'Later', 'navy'], ['none', 'Open leads with no follow-up date', 'grey']];
+    const sections = [['overdue', 'Overdue', 'amber'], ['today', 'Today', 'blue'], ['week', 'Next 7 days', 'navy'], ['later', 'Later', 'navy'], ['none', 'Open leads with no follow-up date yet', 'grey']];
     return <>{heading}
       <div className="op-mini-stats">{sections.slice(0, 4).map(([k, l]) => <div key={k}><span>{l}</span><strong>{b[k].length}</strong></div>)}</div>
       {toolbar}
       {sections.map(([k, label, tone]) => b[k].length > 0 && <section className={`panel followup-group tone-${tone}`} key={k}>
         <div className="panel-head"><h2>{label}</h2><span className="op-tag">{b[k].length}</span></div>
         <div className="followup-rows">{[...b[k]].sort((x, y) => (x.followupDate || '').localeCompare(y.followupDate || '')).slice(0, 60).map(r => <div className="followup-row" key={r.id}>
-          <LeadLine r={r}><StageTag status={leadStatus(r)} /></LeadLine>
+          <LeadLine r={r}><StageTag status={leadStatus(r)} />{r.collection === 'jobs' && <span className="op-tag">Job · {r.status}</span>}</LeadLine>
           <div className="followup-when">{r.followupDate ? shortDate(r.followupDate) : 'No date'}{r.phone && <small>{r.phone}</small>}</div>
           <div className="followup-actions"><ContactButtons r={r} />
-            {editable(r) && <>{[1, 3, 7].map(d => <button key={d} className="chip-button" disabled={busy === r.id} onClick={() => patch(r, {followupDate: addDays(today, d)}, `Follow-up moved to ${shortDate(addDays(today, d))}.`)}>+{d}d</button>)}
-              {r.followupDate && <button className="chip-button done" disabled={busy === r.id} onClick={() => patch(r, {followupDate: '', ...(leadStatus(r) === 'New' ? {leadStatus: 'Contacted'} : {})}, 'Follow-up done.')}><CheckCircle2 size={14} />Done</button>}</>}
+            {canEdit && <>{[1, 3, 7].map(d => <button key={d} className="chip-button" disabled={busy} onClick={() => patch(r, {followupDate: addDays(today, d)}, `Follow-up moved to ${shortDate(addDays(today, d))}.`)}>+{d}d</button>)}
+              {r.followupDate && <button className="chip-button done" disabled={busy} onClick={() => patch(r, {followupDate: '', ...(r.collection !== 'jobs' && leadStatus(r) === 'New' ? {leadStatus: 'Contacted'} : {})}, 'Follow-up done.')}><CheckCircle2 size={14} />Done</button>}</>}
           </div>
         </div>)}</div>
       </section>)}
@@ -244,24 +312,29 @@ export default function LeadsHub({page, state, user, refresh}) {
     </>;
   }
 
-  /* ---------- Bookings & payments ---------- */
+  /* ---------- Bookings: booked leads, then the job created from each ---------- */
   if (page === 'bookings') {
-    const booked = inRange(leads.filter(isBooked), range), s = summary(booked);
-    const rows = booked.filter(r => matches(r) && (pay === 'All' || (r.paymentStatus || 'Unpaid') === pay)).sort((a, b) => (b.date || leadDate(b)).localeCompare(a.date || leadDate(a)));
-    const pager = usePaginationSafe(rows, range + pay + source + query);
+    const booked = withinRange(leads.filter(isBooked), range, bookingDate);
+    const groups = {all: booked, todo: booked.filter(r => r.collection !== 'jobs'), jobs: booked.filter(r => r.collection === 'jobs')};
+    const view = groups[tab] ? tab : 'all';
+    const rows = groups[view].filter(matches).sort((a, b) => bookingDate(b).localeCompare(bookingDate(a)));
+    const pager = usePaginationSafe(rows, view + range + source + query);
+    const assignee = r => state.cleaners.find(c => c.id === r.cleanerProfileId)?.name || state.team.find(t => t.id === r.cleaner)?.name;
     return <>{heading}
-      <div className="op-mini-stats"><div><span>Bookings</span><strong>{s.total}</strong></div>{financial && <><div><span>Booked value</span><strong>{gbp(s.bookedValue)}</strong></div><div><span>Collected</span><strong>{gbp(s.paid)}</strong></div><div><span>Still owed</span><strong>{gbp(s.balance)}</strong></div></>}</div>
-      <div className="op-toolbar"><label className="op-search"><Search size={18} /><input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search customer, postcode or service…" aria-label="Search bookings" /></label>
-        {financial && <label className="op-filter"><HandCoins size={16} /><select aria-label="Payment status" value={pay} onChange={e => setPay(e.target.value)}>{['All', ...paymentStatuses].map(p => <option key={p} value={p}>{p === 'All' ? 'All payments' : p}</option>)}</select></label>}</div>
-      <section className="panel op-table"><div className="table-scroll"><table><thead><tr><th>Customer</th><th>Service & date</th><th>Job status</th>{financial && <><th>Payment</th><th>Quote / paid / balance</th></>}<th /></tr></thead><tbody>
-        {pager.items.map(r => { const f = finance(r); return <tr key={r.id}>
-          <td><Link className="text-link" href={openHref(r)}>{r.name || r.customer}</Link><small>{r.ref || r.id.slice(0, 8)} · {r.source || 'Other'}</small></td>
-          <td><strong>{r.service || r.title || 'Service to confirm'}</strong><small>{r.date ? shortDate(r.date) + (r.time ? ' · ' + r.time : '') : 'Date to confirm'}</small><small>{[r.area, r.postcode].filter(Boolean).join(' ')}</small></td>
-          <td><span className="op-tag">{r.status || r.bookingStatus || 'Booked'}</span></td>
-          {financial && <><td><span className={`op-tag${(r.paymentStatus || 'Unpaid') === 'Unpaid' && f.quote ? ' overdue' : ''}`}>{r.paymentStatus || 'Unpaid'}</span></td><td><strong>{gbp(f.quote)}</strong><small>{gbp(f.paid)} paid · {gbp(Math.max(0, f.balance))} owed</small></td></>}
-          <td>{r.collection === 'jobs' ? <Link className="button secondary" href={openHref(r)}>Open job</Link> : <Link className="text-link" href={openHref(r)}>Open</Link>}</td>
-        </tr>; })}
-      </tbody></table></div><Pagination pager={pager} label="bookings" />{!rows.length && <div className="op-empty"><CheckCircle2 size={28} /><h3>No bookings in this period.</h3><p>Book a lead from Quotes or the Pipeline and it shows here.</p></div>}</section>
+      <div className="op-mini-stats"><div><span>Bookings</span><strong>{booked.length}</strong></div><div><span>Jobs to create</span><strong>{groups.todo.length}</strong></div><div><span>Jobs created</span><strong>{groups.jobs.length}</strong></div>{seeQuotes && <div><span>Booked value</span><strong>{gbp(booked.reduce((a, r) => a + finance(r).quote, 0))}</strong></div>}</div>
+      <div className="op-tabs">{[['all', 'All bookings'], ['todo', 'Job to create'], ['jobs', 'Job created']].map(([k, l]) => <button key={k} className={view === k ? 'selected' : ''} aria-pressed={view === k} onClick={() => setTab(k)}>{l}<span>{groups[k].length}</span></button>)}</div>
+      {toolbar}
+      <section className="panel op-table"><div className="table-scroll"><table><thead><tr><th>Customer</th><th>Service & date</th>{seeQuotes && <th>Agreed price</th>}<th>Job</th><th /></tr></thead><tbody>
+        {pager.items.map(r => <tr key={r.id}>
+          <td><Link className="text-link" href={openHref(r)}>{r.name || r.customer}</Link><small>{r.ref || r.id.slice(0, 8)} · {r.source || 'Other'}</small><small>Booked {shortDate(bookingDate(r))}</small></td>
+          <td><strong>{r.service || r.title || 'Service to confirm'}</strong><small>{r.date ? shortDate(r.date) + (r.time ? ' · ' + r.time : '') : r.preferredDate ? 'Planned ' + shortDate(r.preferredDate) : 'Date to confirm'}</small><small>{[r.area, r.postcode].filter(Boolean).join(' ')}</small></td>
+          {seeQuotes && <td>{finance(r).quote ? <strong>{gbp(finance(r).quote)}</strong> : <span className="muted">Not entered</span>}</td>}
+          <td>{r.collection === 'jobs' ? <><span className="op-tag">{r.status}</span><small>{assignee(r) || 'Not assigned'}{r.assignmentStatus ? ' · ' + r.assignmentStatus : ''}</small></> : <span className="op-tag overdue">Job not created</span>}</td>
+          <td>{r.collection === 'jobs' ? <Link className="button secondary" href={openHref(r)}>Open job</Link> : canBook ? <button className="button" disabled={busy} onClick={() => setDialog({type: 'book', lead: r})}>Create job</button> : <Link className="text-link" href={openHref(r)}>Open</Link>}</td>
+        </tr>)}
+      </tbody></table></div><Pagination pager={pager} label="bookings" />{!rows.length && <div className="op-empty"><CheckCircle2 size={28} /><h3>No bookings here.</h3><p>Use Book a lead, or drag a lead to Booked on the Pipeline.</p></div>}</section>
+      <p className="notice">Payments, costs, delivery and the customer review are recorded on each job.</p>
+      {modal}
     </>;
   }
 
@@ -271,18 +344,18 @@ export default function LeadsHub({page, state, user, refresh}) {
   const byMonth = months.map(m => ({name: monthLabel(m), ...summary(leads.filter(r => monthKey(leadDate(r)) === m))}));
   const monthMax = Math.max(1, ...byMonth.map(m => m.total));
   function exportCsv() {
-    const cols = ['ref', 'name', 'phone', 'email', 'source', 'service', 'area', 'postcode', 'receivedAt', 'leadStatus', 'followupDate', ...(financial ? ['quote', 'paid', 'paymentStatus'] : [])];
+    const cols = ['ref', 'name', 'phone', 'email', 'source', 'service', 'area', 'postcode', 'receivedAt', 'leadStatus', 'quoteSentAt', 'lostReason', 'followupDate', ...(seeQuotes ? ['quote'] : [])];
     const esc = v => `"${String(v ?? '').replaceAll('"', '""')}"`;
-    const lines = [cols.join(','), ...rows.map(r => cols.map(c => esc(c === 'quote' ? finance(r).quote / 100 : c === 'paid' ? finance(r).paid / 100 : c === 'leadStatus' ? leadStatus(r) : c === 'receivedAt' ? leadDate(r) : r[c])).join(','))];
+    const lines = [cols.join(','), ...rows.map(r => cols.map(c => esc(c === 'quote' ? finance(r).quote / 100 : c === 'leadStatus' ? leadStatus(r) : c === 'receivedAt' ? leadDate(r) : r[c])).join(','))];
     const url = URL.createObjectURL(new Blob([lines.join('\n')], {type: 'text/csv'}));
     Object.assign(document.createElement('a'), {href: url, download: `coreserve-leads-${today}.csv`}).click(); URL.revokeObjectURL(url);
   }
-  const table = (titleText, groups) => <section className="panel op-table report-table"><div className="panel-head"><h2>{titleText}</h2></div><div className="table-scroll"><table><thead><tr><th>{titleText.replace('By ', '')}</th><th>Leads</th><th>Quoted</th><th>Booked</th><th>Conversion</th>{financial && <><th>Quoted value</th><th>Booked value</th></>}</tr></thead><tbody>
-    {groups.map(g => <tr key={g.name}><td><strong>{g.name}</strong></td><td>{g.total}</td><td>{g.quoted}</td><td>{g.booked}</td><td><span className="conv-cell"><span style={{width: g.conversion + '%'}} /></span>{g.conversion}%</td>{financial && <><td>{gbp(g.quotedValue)}</td><td>{gbp(g.bookedValue)}</td></>}</tr>)}
+  const table = (titleText, groups) => <section className="panel op-table report-table"><div className="panel-head"><h2>{titleText}</h2></div><div className="table-scroll"><table><thead><tr><th>{titleText.replace('By ', '')}</th><th>Leads</th><th>Quoted</th><th>Booked</th><th>Conversion</th>{seeQuotes && <><th>Quoted value</th><th>Booked value</th></>}</tr></thead><tbody>
+    {groups.map(g => <tr key={g.name}><td><strong>{g.name}</strong></td><td>{g.total}</td><td>{g.quoted}</td><td>{g.booked}</td><td><span className="conv-cell"><span style={{width: g.conversion + '%'}} /></span>{g.conversion}%</td>{seeQuotes && <><td>{gbp(g.quotedValue)}</td><td>{gbp(g.bookedValue)}</td></>}</tr>)}
     {!groups.length && <tr><td colSpan={7} className="muted">No leads in this period.</td></tr>}
   </tbody></table></div></section>;
   return <>{heading}
-    <div className="op-mini-stats"><div><span>Leads</span><strong>{s.total}</strong></div><div><span>Booked</span><strong>{s.booked}</strong></div><div><span>Conversion</span><strong>{s.conversion}%</strong></div><div><span>Lost / not interested</span><strong>{s.lost}</strong></div>{financial && <div><span>Booked value</span><strong>{gbp(s.bookedValue)}</strong></div>}</div>
+    <div className="op-mini-stats"><div><span>Leads</span><strong>{s.total}</strong></div><div><span>Booked</span><strong>{s.booked}</strong></div><div><span>Conversion</span><strong>{s.conversion}%</strong></div><div><span>Lost / not interested</span><strong>{s.lost}</strong></div>{seeQuotes && <div><span>Booked value</span><strong>{gbp(s.bookedValue)}</strong></div>}</div>
     <div className="report-actions"><button className="button secondary" onClick={exportCsv} disabled={!rows.length}><Download size={16} />Export these leads (CSV)</button></div>
     <Panel title="Leads by month" sub="All time, last 12 months with leads" className="report-months">
       <div className="chart-legend"><span><i className="sw sw-1" />Leads</span><span><i className="sw sw-2" />Booked</span></div>
@@ -298,5 +371,5 @@ export default function LeadsHub({page, state, user, refresh}) {
   </>;
 }
 
-// Hooks must run in the same order every render; each page above calls this at most once.
+// Hooks must run in the same order every render; each page above calls this at most once (LeadsHub is keyed by page).
 function usePaginationSafe(rows, key) { return usePagination(rows, {pageSize: 15, resetKey: key}); }

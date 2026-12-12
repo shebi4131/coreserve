@@ -1,10 +1,11 @@
 'use client';
 import {useEffect, useRef, useState} from 'react';
+import {createPortal} from 'react-dom';
 import Link from 'next/link';
 import {usePathname, useRouter} from 'next/navigation';
 import {api, API_ORIGIN} from '../lib/api';
 import {nav, checks} from '../lib/demo';
-import {has, pagePermission} from '../lib/permissions.mjs';
+import {explicit, has, pagePermission} from '../lib/permissions.mjs';
 import RoleAccess from './RoleAccess';
 import LocationBoard from './LocationBoard';
 import {useToast} from './Toaster';
@@ -15,21 +16,26 @@ import OperationsReports from './OperationsReports';
 import LeadsHub from './LeadsHub';
 import AuthScreen from './AuthScreen';
 import JobTracker from './JobTracker';
+import {ContractorRequestForm, ContractorRequests, SubcontractorJobs} from './PartnerPortal';
 import Pagination, {usePagination} from './Pagination';
+import {MultiSelect, SelectEnhancer} from './SmartSelect';
 import {Avatar, Badge, Empty, Field, Icon, PageHeading} from './ui';
-import {JobBusinessFields, MoneyFields, readOperationForm} from './OperationFields';
+import {DeliveryFields, JobBusinessFields, MoneyFields, PaymentsPanel, readOperationForm} from './OperationFields';
 import {finance, gbp} from '../lib/operations.mjs';
 
-const empty = {jobs: [], team: [], customers: [], properties: [], enquiries: [], evidence: [], issues: [], locations: [], audit: [], roles: [], cleaners: [], agents: [], services: [], areas: [], propertyTypes: []};
+const empty = {jobs: [], team: [], customers: [], properties: [], enquiries: [], evidence: [], issues: [], locations: [], audit: [], roles: [], cleaners: [], agents: [], services: [], areas: [], propertyTypes: [], options: [], portalRequests: []};
 const stages = ['Unassigned', 'Assigned', 'In progress', 'Awaiting review', 'Completed', 'Cancelled', 'Re-clean requested'];
 const today = () => new Date().toLocaleDateString('en-CA', {timeZone: 'Europe/London'});
+// Menus grouped by how they are used. Each group opens with its overview and ends with its reports.
 const navGroups = [
-  ['1 · Leads & sales', ['leads', 'enquiries', 'pipeline', 'quotes', 'followups', 'bookings', 'lead-reports']],
-  ['2 · Plan & deliver', ['dashboard', 'jobs', 'schedule', 'tracker', 'locations']],
-  ['3 · Clients', ['customers', 'properties']],
-  ['4 · Team & partners', ['cleaners', 'team', 'agents']],
-  ['5 · Review & admin', ['reports', 'catalog', 'access', 'settings']],
-];
+  ['Leads & sales', ['leads', 'enquiries', 'pipeline', 'quotes', 'followups', 'bookings', 'customers', 'lead-reports']],
+  ['Jobs & delivery', ['dashboard', 'jobs', 'schedule', 'tracker', 'locations', 'reports']],
+  ['Subcontractor portal', ['portal-jobs']],
+  ['Contractor portal', ['portal-requests', 'portal-new']],
+  ['Other', ['cleaners', 'agents', 'catalog']],
+  ['Admin', ['team', 'access', 'settings']],
+]; // Properties menu is hidden for now; its records and permissions remain.
+const portalPages = ['portal-jobs', 'portal-requests', 'portal-new'];
 const authPages = ['login', 'signup', 'forgot-password', 'auth'];
 
 /** Date helpers for the schedule week strip (dates are YYYY-MM-DD strings). */
@@ -46,24 +52,53 @@ function PagedGrid({items, render, label, className = 'card-grid', pageSize = 12
   </>;
 }
 
-function JobsTable({jobs, state, user, onOpen, onEdit, busy, resetKey = '', pageSize = 10}) {
+/** One icon per row that opens Open / Edit / Delete. The list floats above the page so table scrolling never clips it. */
+function RowMenu({label, items}) {
+  const [pos, setPos] = useState(null), box = useRef(null), list = useRef(null);
+  const open = !!pos;
+  function toggle() {
+    if (open) { setPos(null); return; }
+    const r = box.current.getBoundingClientRect(), height = 52 + items.filter(Boolean).length * 40;
+    const up = innerHeight - r.bottom < height + 12 && r.top > height + 12;
+    setPos({right: Math.max(8, innerWidth - r.right), ...(up ? {bottom: innerHeight - r.top + 6} : {top: r.bottom + 6})});
+  }
+  useEffect(() => {
+    if (!open) return;
+    const close = e => { if (!box.current?.contains(e.target) && !list.current?.contains(e.target)) setPos(null); };
+    const esc = e => { if (e.key === 'Escape') { setPos(null); box.current?.querySelector('button')?.focus(); } };
+    const away = e => { if (!list.current?.contains(e.target)) setPos(null); };
+    document.addEventListener('mousedown', close); document.addEventListener('keydown', esc);
+    addEventListener('scroll', away, true); addEventListener('resize', away);
+    list.current?.querySelector('button')?.focus();
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); removeEventListener('scroll', away, true); removeEventListener('resize', away); };
+  }, [open]);
+  const shown = items.filter(Boolean);
+  if (!shown.length) return null;
+  return <div className="row-menu" ref={box}>
+    <button type="button" className="icon-button row-menu-toggle" aria-haspopup="menu" aria-expanded={open} aria-label={'Actions for ' + label} onClick={toggle}><Icon name="EllipsisVertical" size={18} /></button>
+    {open && createPortal(<div ref={list} className="row-menu-list" role="menu" style={pos}>{shown.map(item => <button type="button" role="menuitem" key={item.label} className={item.danger ? 'danger' : ''} disabled={item.disabled} onClick={() => { setPos(null); item.onClick(); }}><Icon name={item.icon} size={16} />{item.label}</button>)}</div>, document.body)}
+  </div>;
+}
+
+function JobsTable({jobs, state, user, onOpen, onEdit, onDelete, busy, resetKey = '', pageSize = 10}) {
   const pager = usePagination(jobs, {pageSize, resetKey});
   if (!jobs.length) return <Empty text="No jobs match this view." hint="Try another date, search or status." icon="BriefcaseBusiness" />;
   const assignee = j => state.cleaners.find(c => c.id === j.cleanerProfileId)?.name || state.team.find(t => t.id === j.cleaner)?.name;
-  const canEdit = has(user, 'jobs.edit') || has(user, 'jobs.assign');
+  const canEdit = has(user, 'jobs.edit') || has(user, 'jobs.assign'), canDelete = has(user, 'jobs.delete');
   return <>
     <div className="table-scroll">
       <table>
-        <thead><tr><th scope="col">Job / property</th><th scope="col">Schedule</th><th scope="col">Assigned to</th><th scope="col">Status</th>{canEdit && <th scope="col"><span className="sr">Actions</span></th>}</tr></thead>
+        <thead><tr><th scope="col">Job / property</th><th scope="col">Schedule</th><th scope="col">Assigned to</th><th scope="col">Status</th><th scope="col"><span className="sr">Actions</span></th></tr></thead>
         <tbody>
           {pager.items.map(j => {
             const who = assignee(j);
             return <tr key={j.id}>
               <td><button className="text-link strong" onClick={() => onOpen(j)}>{j.title}</button><small>{[j.customer, j.address].filter(Boolean).join(' · ')}</small></td>
               <td>{j.date}<small>{j.time}–{j.end}</small></td>
-              <td>{who ? <span className="person"><Avatar name={who} size="small" />{who}</span> : <span className="muted-text">Unassigned</span>}</td>
+              <td>{who ? <span className="person"><Avatar name={who} size="small" />{who}</span> : <span className="muted-text">{j.assignmentStatus === 'Declined' ? `Declined by ${j.declinedBy || 'subcontractor'}` : 'Unassigned'}</span>}{j.assignmentStatus === 'Offered' && <small>Waiting for acceptance</small>}</td>
               <td><Badge>{j.status}</Badge></td>
-              {canEdit && <td className="cell-action"><button disabled={busy} className="button secondary small" onClick={() => onEdit(j)}>Edit</button></td>}
+              <td className="cell-action"><div className="row-actions"><button className="button secondary small" onClick={() => onOpen(j)}><Icon name="SquareArrowOutUpRight" size={15} />Open</button>
+                <RowMenu label={j.title} items={[{label: 'Open full job', icon: 'SquareArrowOutUpRight', onClick: () => onOpen(j)}, canEdit && {label: 'Edit job', icon: 'Pencil', disabled: busy, onClick: () => onEdit(j)}, canDelete && onDelete && {label: 'Delete job', icon: 'Trash2', danger: true, disabled: busy, onClick: () => onDelete(j)}]} /></div></td>
             </tr>;
           })}
         </tbody>
@@ -83,7 +118,8 @@ export default function LiveWorkspace() {
   const [jobId, setJobId] = useState(''), [date, setDate] = useState(today()), [resetToken, setResetToken] = useState('');
   const notify = useToast(), tracking = useTracking();
   const canReview = has(user, 'jobs.review');
-  const allowed = nav.filter(([key]) => key === 'settings' || (key === 'access' && (has(user, 'roles.manage') || has(user, 'users.manage'))) || has(user, pagePermission[key])).map(([key]) => key);
+  // A menu item shows only when the role holds its permission. Portal items follow the role itself (see explicit()).
+  const allowed = nav.filter(([key]) => key === 'settings' || (key === 'access' && (has(user, 'roles.manage') || has(user, 'users.manage'))) || (portalPages.includes(key) ? explicit(user, pagePermission[key]) : has(user, pagePermission[key]))).map(([key]) => key);
   const auth = authPages.includes(page);
   const job = state.jobs.find(j => j.id === jobId);
 
@@ -91,7 +127,10 @@ export default function LiveWorkspace() {
   useEffect(() => { refresh().catch(e => setError(e.message)).finally(() => setReady(true)); }, []);
   useEffect(() => { if (page === 'evidence') router.replace('/tracker'); }, [page, router]);
   // Home: people who handle enquiries land on the Leads overview; everyone else on the operations overview.
-  useEffect(() => { if (page === 'home' && user) router.replace(has(user, 'enquiries.view') ? '/leads' : '/dashboard'); }, [page, user, router]);
+  useEffect(() => {
+    if (page !== 'home' || !user) return;
+    router.replace(has(user, 'enquiries.view') ? '/leads' : explicit(user, 'portal.contract') ? '/portal-requests' : explicit(user, 'portal.subcontract') ? '/portal-jobs' : has(user, 'dashboard.view') ? '/dashboard' : has(user, 'jobs.view') ? '/jobs' : '/settings');
+  }, [page, user, router]);
   useEffect(() => { try { setCollapsed(localStorage.getItem('crm.sidebar') === 'collapsed'); } catch {} }, []);
   function toggleCollapsed() { const next = !collapsed; setCollapsed(next); try { localStorage.setItem('crm.sidebar', next ? 'collapsed' : 'expanded'); } catch {} }
   useEffect(() => { if (message) { notify(message); setMessage(''); } }, [message, notify]);
@@ -143,11 +182,12 @@ export default function LiveWorkspace() {
   async function logout() { await tracking.stop(true); await run(() => api('/logout', {method: 'POST'})); router.push('/login'); }
   function formData(e) { e.preventDefault(); return Object.fromEntries(new FormData(e.currentTarget)); }
   const openJob = j => { setJobId(j.id); router.push(`/jobs/detail/?id=${encodeURIComponent(j.id)}`); };
-  const button = (text, fn, secondary = false, icon) => <button disabled={busy} className={`button ${secondary ? 'secondary' : ''}`} onClick={fn}>{icon && <Icon name={icon} size={17} />}{text}</button>;
+  // Keyed by its label so buttons built in a loop (Check in / Check out) are unique siblings.
+  const button = (text, fn, secondary = false, icon) => <button key={text} disabled={busy} className={`button ${secondary ? 'secondary' : ''}`} onClick={fn}>{icon && <Icon name={icon} size={17} />}{text}</button>;
   function showRecord(kind, record = null) { setError(''); setDrawer({kind, record}); }
   async function patchJob(changes) { await run(() => api(`/records/jobs/${job.id}`, {method: 'PATCH', body: {...job, ...changes}}), 'Job updated.'); }
   const assigneeName = j => state.cleaners.find(c => c.id === j.cleanerProfileId)?.name || state.team.find(t => t.id === j.cleaner)?.name || 'Unassigned';
-  const jobsTable = (jobs, props = {}) => <JobsTable jobs={jobs} state={state} user={user} busy={busy} onOpen={openJob} onEdit={j => showRecord('jobs', j)} {...props} />;
+  const jobsTable = (jobs, props = {}) => <JobsTable jobs={jobs} state={state} user={user} busy={busy} onOpen={openJob} onEdit={j => showRecord('jobs', j)} onDelete={j => setDrawer({kind: 'delete', record: j, collection: 'jobs'})} {...props} />;
 
   if (!ready) return <div className="loading" role="status"><Icon name="LoaderCircle" size={22} /><span>Opening CoreServe Workspace…</span></div>;
 
@@ -169,6 +209,7 @@ export default function LiveWorkspace() {
   const week = Array.from({length: 7}, (_, i) => addDays(weekStart(date), i));
 
   return <div className={`workspace${collapsed ? ' collapsed' : ''}`}>
+    <SelectEnhancer />
     <a className="skip" href="#main-content">Skip to content</a>
     <aside className={`sidebar ${menu ? 'mobile-open' : ''}`} aria-label="Workspace navigation">
       <div className="sidebar-top">
@@ -232,6 +273,9 @@ export default function LiveWorkspace() {
             {page === 'dashboard' && <OperationsDashboard state={state} user={user} createJob={() => showRecord('jobs')} jobsTable={jobsTable} />}
             {['cleaners', 'agents', 'catalog', 'enquiries'].includes(page) && <OperationsPage page={page} state={state} user={user} refresh={refresh} />}
             {['leads', 'pipeline', 'quotes', 'followups', 'bookings', 'lead-reports'].includes(page) && <LeadsHub key={page} page={page} state={state} user={user} refresh={refresh} />}
+            {page === 'portal-jobs' && <SubcontractorJobs state={state} user={user} refresh={refresh} />}
+            {page === 'portal-requests' && <ContractorRequests state={state} user={user} />}
+            {page === 'portal-new' && <ContractorRequestForm state={state} refresh={refresh} />}
 
             {page === 'jobs' && segments.length === 1 && <>
               <PageHeading eyebrow="Job management" title={user.role === 'Cleaner' ? 'My jobs' : 'Jobs'} copy="Assignments and progress, with one clear next step.">
@@ -261,7 +305,7 @@ export default function LiveWorkspace() {
                     <div className="job-facts">
                       <p><span><Icon name="MapPin" size={17} /></span><span><small>Address</small>{job.address}{job.postcode ? ' · ' + job.postcode : ''}</span></p>
                       <p><span><Icon name="Clock3" size={17} /></span><span><small>Schedule</small>{job.date} · {job.time}–{job.end}</span></p>
-                      <p><span><Icon name="UserRound" size={17} /></span><span><small>Assigned to</small>{assigneeName(job)}</span></p>
+                      <p><span><Icon name="UserRound" size={17} /></span><span><small>Assigned to</small>{assigneeName(job)}{job.assignmentStatus && job.cleaner ? ` · ${job.assignmentStatus === 'Offered' ? 'waiting for acceptance' : job.assignmentStatus.toLowerCase()}` : ''}{job.assignmentStatus === 'Declined' && !job.cleaner ? ` · declined by ${job.declinedBy || 'subcontractor'}${job.declineNote ? ': ' + job.declineNote : ''}` : ''}</span></p>
                     </div>
                     <div className="job-notes"><small>Instructions</small><p>{job.notes || 'No additional instructions.'}</p></div>
                     {(has(user, 'jobs.edit') || has(user, 'jobs.assign')) && button('Edit job & assignment', () => showRecord('jobs', job), true, 'PencilLine')}
@@ -285,11 +329,17 @@ export default function LiveWorkspace() {
                 </div>
                 <div className="detail-col">
                   {has(user, 'finance.view') && <section className="panel padded">
-                    <h2>Quote & payment</h2>
-                    <div className="mini-figures"><div><small>Quoted</small><strong>{gbp(finance(job).quote)}</strong></div><div><small>Balance</small><strong>{gbp(finance(job).balance)}</strong></div></div>
-                    <form onSubmit={e => { e.preventDefault(); let data; try { data = readOperationForm(e.currentTarget, 'jobs'); } catch (err) { setError(err.message); return; } run(() => api('/operations/jobs/' + job.id, {method: 'PATCH', body: {...data, version: job.version}}), 'Financial details saved.'); }}>
-                      <MoneyFields record={job} user={user} />
-                      {has(user, 'finance.edit') && <button className="button secondary" disabled={busy}>Save financial details</button>}
+                    <h2>Price & costs</h2>
+                    <form onSubmit={e => { e.preventDefault(); let data; try { data = readOperationForm(e.currentTarget, 'jobs'); } catch (err) { setError(err.message); return; } run(() => api('/operations/jobs/' + job.id, {method: 'PATCH', body: {...data, version: job.version}}), 'Price and costs saved.'); }}>
+                      <MoneyFields key={job.version} record={job} user={user} />
+                      {has(user, 'finance.edit') && <button className="button secondary" disabled={busy}>Save price & costs</button>}
+                    </form>
+                  </section>}
+                  {has(user, 'finance.view') && <PaymentsPanel key={'pay' + job.version} job={job} user={user} state={state} busy={busy} onSave={payments => run(() => api('/operations/jobs/' + job.id, {method: 'PATCH', body: {payments, version: job.version}}), 'Payments updated.')} />}
+                  {(has(user, 'jobs.edit') || has(user, 'jobs.view_all')) && <section className="panel padded">
+                    <form onSubmit={e => { e.preventDefault(); let data; try { data = readOperationForm(e.currentTarget, 'jobs'); } catch (err) { setError(err.message); return; } run(() => api('/operations/jobs/' + job.id, {method: 'PATCH', body: {...data, version: job.version}}), 'Delivery and review saved.'); }}>
+                      <DeliveryFields key={job.version} record={job} user={user} />
+                      {has(user, 'jobs.edit') && <button className="button secondary" disabled={busy}>Save delivery & review</button>}
                     </form>
                   </section>}
                   <section className="panel padded">
@@ -390,7 +440,7 @@ export default function LiveWorkspace() {
 
             {page === 'tracker' && <JobTracker state={state} user={user} busy={busy} refresh={refresh} onPatch={(j, changes) => run(() => api(`/records/jobs/${j.id}`, {method: 'PATCH', body: {...j, ...changes}}), 'Job updated.')} />}
 
-            {page === 'locations' && <LocationBoard jobs={state.jobs} team={state.team} locations={state.locations} />}
+            {page === 'locations' && <LocationBoard jobs={state.jobs} team={state.team} locations={state.locations} canClear={has(user, 'locations.view')} />}
             {page === 'reports' && <OperationsReports state={state} user={user} />}
             {page === 'access' && <RoleAccess user={user} roles={state.roles} team={state.team} refresh={refresh} />}
 
@@ -469,10 +519,10 @@ export default function LiveWorkspace() {
       <footer className="workspace-footer"><span>CoreServe Workspace</span><span>Thoughtfully organised. Carefully delivered.</span></footer>
     </div>
 
-    {drawer && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !busy) setDrawer(null); }}>
-      <section className="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+    {drawer && <div className={`modal-backdrop${drawer.kind === 'delete' ? ' centered' : ''}`} onMouseDown={e => { if (e.target === e.currentTarget && !busy) setDrawer(null); }}>
+      <section className={`drawer${drawer.kind === 'delete' ? ' confirm' : ''}`} role="dialog" aria-modal="true" aria-labelledby="drawer-title">
         <header className="drawer-head">
-          <div><span className="eyebrow">CoreServe operations</span><h2 id="drawer-title">{drawer.kind === 'delete' ? 'Delete record' : drawer.kind === 'team' ? 'Request a team account' : drawer.kind === 'issues' ? 'Report an issue' : `${drawer.record ? 'Edit' : 'Create'} ${drawer.kind === 'jobs' ? 'job' : drawer.kind === 'properties' ? 'property' : drawer.kind.replace(/s$/, '')}`}</h2></div>
+          <div><span className="eyebrow">CoreServe operations</span><h2 id="drawer-title">{drawer.kind === 'delete' ? `Delete this ${drawer.collection === 'jobs' ? 'job' : drawer.collection === 'customers' ? 'customer' : 'record'}?` : drawer.kind === 'team' ? 'Request a team account' : drawer.kind === 'issues' ? 'Report an issue' : `${drawer.record ? 'Edit' : 'Create'} ${drawer.kind === 'jobs' ? 'job' : drawer.kind === 'properties' ? 'property' : drawer.kind.replace(/s$/, '')}`}</h2></div>
           <button className="icon-button" aria-label="Close dialog" autoFocus onClick={() => setDrawer(null)}><Icon name="X" /></button>
         </header>
         <div className="drawer-body">
@@ -480,10 +530,10 @@ export default function LiveWorkspace() {
           {drawer.kind === 'delete'
             ? <div className="confirm-delete">
                 <span className="confirm-icon"><Icon name="Trash2" size={22} /></span>
-                <p>Delete “{drawer.record.name || drawer.record.title}”? This removes it from the CRM and cannot be undone.</p>
-                <div className="drawer-actions">
-                  <button disabled={busy} className="button danger" onClick={() => run(async () => { await api(`/records/${drawer.collection}/${drawer.record.id}`, {method: 'DELETE'}); setDrawer(null); if (drawer.collection === 'jobs') router.push('/jobs'); }, 'Record deleted.')}>Delete record</button>
+                <div><p><strong>{drawer.record.name || drawer.record.title}</strong></p><p className="muted">{drawer.collection === 'jobs' ? 'The job, its checklist, payments and delivery notes are removed. Photos already uploaded stay in storage. ' : 'It is removed from the CRM. '}This cannot be undone.</p></div>
+                <div className="confirm-actions">
                   <button className="button secondary" onClick={() => setDrawer(null)}>Cancel</button>
+                  <button disabled={busy} className="button danger" onClick={() => run(async () => { await api(`/records/${drawer.collection}/${drawer.record.id}`, {method: 'DELETE'}); setDrawer(null); if (drawer.collection === 'jobs' && segments.length > 1) router.push('/jobs'); }, drawer.collection === 'jobs' ? 'Job deleted.' : 'Record deleted.')}><Icon name="Trash2" size={16} />{busy ? 'Deleting…' : 'Delete'}</button>
                 </div>
               </div>
             : <form onSubmit={e => {
@@ -500,7 +550,7 @@ export default function LiveWorkspace() {
               }}>
                 {drawer.kind === 'jobs' ? <>
                   <Field disabled={!!drawer.record && !has(user, 'jobs.edit')} name="title" label="Job title" value={drawer.record?.title} required />
-                  <Field disabled={!!drawer.record && !has(user, 'jobs.edit')} name="service" label="Service" value={drawer.record?.service} options={[...(state.services.length ? state.services.filter(s => s.active !== false).map(s => s.name) : ['Domestic cleaning', 'Airbnb & Housekeeping', 'Deep cleaning', 'End-of-tenancy', 'Office cleaning', 'After-builders']), ...(drawer.record?.service && !state.services.some(s => s.name === drawer.record.service) ? [drawer.record.service] : [])]} />
+                  <MultiSelect disabled={!!drawer.record && !has(user, 'jobs.edit')} name="service" label="Services" value={drawer.record?.service} options={state.services.length ? state.services.filter(s => s.active !== false).map(s => s.name) : ['Domestic cleaning', 'Airbnb & Housekeeping', 'Deep cleaning', 'End-of-tenancy', 'Office cleaning', 'After-builders']} />
                   <Field disabled={!!drawer.record && !has(user, 'jobs.edit')} name="customer" label="Customer" value={drawer.record?.customer} />
                   <Field disabled={!!drawer.record && !has(user, 'jobs.edit')} name="address" label="Property address" value={drawer.record?.address} required />
                   <div className="form-row">
@@ -512,7 +562,7 @@ export default function LiveWorkspace() {
                     <Field disabled={!!drawer.record && !has(user, 'jobs.edit')} name="end" label="Finish" type="time" value={drawer.record?.end || '11:00'} required />
                   </div>
                   <div className="form-row">
-                    <Field disabled={!has(user, 'jobs.assign')} name="cleaner" label="Cleaner" value={drawer.record?.cleanerProfileId ? 'directory:' + drawer.record.cleanerProfileId : drawer.record?.cleaner} options={[{value: '', label: 'Assign later'}, ...state.cleaners.filter(c => !['Paused', 'Left'].includes(c.cleanerStatus)).map(c => ({value: 'directory:' + c.id, label: c.name + ' · directory'})), ...state.team.filter(t => has(t, 'jobs.work') && has(t, 'jobs.view') && t.status === 'Active').map(t => ({value: t.id, label: t.name}))]} />
+                    <Field disabled={!has(user, 'jobs.assign')} name="cleaner" label="Cleaner" value={drawer.record?.cleanerProfileId ? 'directory:' + drawer.record.cleanerProfileId : drawer.record?.cleaner} options={[{value: '', label: 'Assign later'}, ...state.cleaners.filter(c => !['Paused', 'Left'].includes(c.cleanerStatus)).map(c => ({value: 'directory:' + c.id, label: c.name + ' · directory'})), ...state.team.filter(t => has(t, 'jobs.work') && has(t, 'jobs.view') && t.status === 'Active').map(t => ({value: t.id, label: t.name + ' · ' + t.role}))]} />
                     <Field disabled={!has(user, 'jobs.assign')} name="supervisor" label="Supervisor" value={drawer.record?.supervisor} options={[{value: '', label: 'Assign later'}, ...state.team.filter(t => has(t, 'jobs.review') && has(t, 'jobs.view') && t.status === 'Active').map(t => ({value: t.id, label: t.name}))]} />
                   </div>
                   <Field disabled={!!drawer.record && !has(user, 'jobs.edit')} name="status" label="Status" value={drawer.record?.status} options={stages} />

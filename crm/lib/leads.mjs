@@ -16,7 +16,16 @@ export const leadStatus = r => r.collection === 'jobs' ? 'Booked' : (r.leadStatu
 export const isBooked = r => leadStatus(r) === 'Booked';
 export const isLost = r => closedLost.includes(leadStatus(r));
 export const isOpen = r => openStages.includes(leadStatus(r));
-export const hasQuote = r => finance(r).quote > 0;
+export const hasQuote = r => finance(r).quote > 0 || !!r.quoteSentAt;
+/** Date a quote was sent, falling back to when the lead arrived. */
+export const quoteDate = r => r.quoteSentAt || leadDate(r);
+/** Date a lead was booked: the booking date, else the job date, else when it arrived. */
+export const bookingDate = r => r.bookedAt || r.date || leadDate(r);
+export function withinRange(rows, range, dateOf, today = ukToday()) {
+  if (range === 'all') return rows;
+  const from = addDays(today, -(Number(range) - 1));
+  return rows.filter(r => { const d = dateOf(r); return d && d >= from && d <= today; });
+}
 
 export function allLeads(state) { return rowsForOperations(state); }
 
@@ -34,7 +43,7 @@ export function summary(rows) {
     total: rows.length,
     fresh: rows.filter(r => leadStatus(r) === 'New').length,
     open: rows.filter(isOpen).length,
-    quotesSent: rows.filter(r => leadStatus(r) === 'Quote Sent').length,
+    quotesSent: quoted.length,
     quoted: quoted.length,
     booked: booked.length,
     lost: rows.filter(isLost).length,
@@ -73,14 +82,15 @@ export function breakdown(rows, key, fallback = 'Not recorded') {
 }
 
 export function followupBuckets(rows, today = ukToday()) {
-  const live = rows.filter(r => !isLost(r) && !(r.collection === 'jobs' && !r.followupDate));
+  // Every lead or job with a follow-up date counts, booked or not. "No date" lists open leads still waiting for one.
+  const dated = rows.filter(r => r.followupDate);
   const week = addDays(today, 7);
   return {
-    overdue: live.filter(r => r.followupDate && r.followupDate < today),
-    today: live.filter(r => r.followupDate === today),
-    week: live.filter(r => r.followupDate > today && r.followupDate <= week),
-    later: live.filter(r => r.followupDate > week),
-    none: live.filter(r => !r.followupDate && isOpen(r)),
+    overdue: dated.filter(r => r.followupDate < today),
+    today: dated.filter(r => r.followupDate === today),
+    week: dated.filter(r => r.followupDate > today && r.followupDate <= week),
+    later: dated.filter(r => r.followupDate > week),
+    none: rows.filter(r => !r.followupDate && r.collection !== 'jobs' && !isBooked(r) && !isLost(r) && isOpen(r)),
   };
 }
 

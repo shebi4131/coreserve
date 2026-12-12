@@ -1,6 +1,9 @@
 export const days=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 export const slots=['Morning','Afternoon','Evening','Overnight'];
-export const leadSources=['Meta Instant Form','Meta Ad – Website','Website Quote Form','Google Search','Google Business Profile','WhatsApp','Phone Call','Estate / Letting Agent','Referral','Repeat Customer','Trustpilot','Other'];
+export const leadSources=['Meta Instant Form','Meta Ad – Website','Website Quote Form','Google Search','Google Business Profile','WhatsApp','Phone Call','Estate / Letting Agent','Referral','Repeat Customer','Trustpilot','Contractor portal','Other'];
+export const lostReasons=['Price too high','Chose another company','No reply after quote','Date or time not available','Outside our service area','Only comparing prices','Job no longer needed','Other'];
+export const paymentMethods=['Bank transfer','Card','Cash','Other'];
+export const assignmentStatuses=['Offered','Accepted','Declined'];
 export const leadStatuses=['New','Contacted','Quote Sent','Follow-up','Booked','Lost','Not Interested'];
 export const bookingStatuses=['Not booked','Booked','Cleaner Assigned','In Progress','Completed','Re-clean Requested','Cancelled'];
 export const paymentStatuses=['Unpaid','Deposit Paid','Part Paid','Paid','Refunded'];
@@ -14,4 +17,10 @@ export const gbp=pence=>new Intl.NumberFormat('en-GB',{style:'currency',currency
 export const ukToday=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/London'}).format(new Date());
 export const isDue=(date,today=ukToday())=>!!date&&date<=today;
 export function rowsForOperations(state){return [...(state.enquiries||[]).map(r=>({...r,collection:'enquiries'})),...(state.jobs||[]).map(r=>({...r,name:r.name||r.customer||r.title,details:r.details||r.notes,collection:'jobs'}))];}
+/** Total of a job's payment log, in pence. */
+export const paymentsTotal=(payments=[])=>payments.reduce((sum,p)=>sum+(Number(p.amountPence)||0),0);
+/** Payment status follows the payment log; a refund is set by hand. */
+export const paymentStatusFor=(quote,paid,current)=>current==='Refunded'?'Refunded':!paid?'Unpaid':quote&&paid>=quote?'Paid':'Part Paid';
+/** Custom dropdown values people added with "Other", for one list. */
+export const customOptions=(state,list)=>(state?.options||[]).filter(o=>o.list===list).map(o=>o.value);
 export const moneyInput=pence=>pence===undefined||pence===null?'':(pence/100).toFixed(2);

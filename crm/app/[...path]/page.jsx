@@ -1,4 +1,4 @@
 export const dynamicParams = false;
-export function generateStaticParams() { return ['login','signup','forgot-password','auth/callback','dashboard','jobs','jobs/detail','schedule','team','cleaners','agents','catalog','customers','properties','enquiries','leads','pipeline','quotes','followups','bookings','lead-reports','evidence','tracker','locations','reports','settings','access','notifications','tour'].map(p=>({path:p.split('/')})); }
+export function generateStaticParams() { return ['login','signup','forgot-password','auth/callback','dashboard','jobs','jobs/detail','schedule','team','cleaners','agents','catalog','customers','properties','enquiries','leads','pipeline','quotes','followups','bookings','lead-reports','evidence','tracker','locations','reports','settings','access','notifications','tour','portal-jobs','portal-requests','portal-new'].map(p=>({path:p.split('/')})); }
 // Each path is pre-rendered for static export; the persistent workspace in app/layout.jsx renders it.
 export default function Page() { return null; }

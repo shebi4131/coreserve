@@ -1,4 +1,5 @@
-import {operations,redact,normalizeOperation,directoryAssignment} from './operations.mjs';
+import {operations,redact,normalizeOperation,directoryAssignment,rememberOptions} from './operations.mjs';
+import {portal,offerStatus,contractorRequests} from './portal.mjs';
 import {has,need,hydrate,getRoles,validateRole,grantable} from './access.mjs';
 import {tracking,coordinates} from './tracking.mjs';
 const enc = new TextEncoder();
@@ -7,8 +8,16 @@ const now = () => new Date().toISOString();
 const hex = b => [...new Uint8Array(b)].map(n=>n.toString(16).padStart(2,'0')).join('');
 const unhex = s => Uint8Array.from(s.match(/.{2}/g)||[],x=>parseInt(x,16));
 const digest = async s=>hex(await crypto.subtle.digest('SHA-256',enc.encode(s)));
-async function hash(password,salt=hex(crypto.getRandomValues(new Uint8Array(16)))) { const key=await crypto.subtle.importKey('raw',enc.encode(password),'PBKDF2',false,['deriveBits']); return `${salt}:${hex(await crypto.subtle.deriveBits({name:'PBKDF2',salt:unhex(salt),iterations:100000,hash:'SHA-256'},key,256))}`; }
-async function verify(p,h){const a=await hash(p,h.split(':')[0]);let d=a.length^h.length;for(let i=0;i<h.length;i++)d|=h.charCodeAt(i)^(a.charCodeAt(i)||0);return d===0;}
+// Password hashing. PBKDF2 rounds come from PASSWORD_ROUNDS so sign-in fits the Workers free plan's 10 ms CPU limit
+// (100,000 rounds take roughly 50 ms). Each stored hash records its own rounds: "pbkdf2$<rounds>$<salt>$<hash>".
+// Older "salt:hash" values used 100,000 rounds; they still verify and are re-saved with the current rounds after sign-in.
+let ROUNDS=100000;
+const roundsFrom=env=>Math.min(100000,Math.max(5000,Math.round(Number(env.PASSWORD_ROUNDS))||100000));
+async function derive(password,salt,rounds){const key=await crypto.subtle.importKey('raw',enc.encode(password),'PBKDF2',false,['deriveBits']);return hex(await crypto.subtle.deriveBits({name:'PBKDF2',salt:unhex(salt),iterations:rounds,hash:'SHA-256'},key,256));}
+async function hash(password,salt=hex(crypto.getRandomValues(new Uint8Array(16)))){return `pbkdf2$${ROUNDS}$${salt}$${await derive(password,salt,ROUNDS)}`;}
+const parseHash=h=>{const p=String(h||'').split('$');if(p[0]==='pbkdf2'&&p.length===4)return {rounds:Number(p[1]),salt:p[2],expected:p[3]};const [salt='',expected='']=String(h||'').split(':');return {rounds:100000,salt,expected};};
+async function verify(p,h){const {rounds,salt,expected}=parseHash(h);if(!salt||!expected||!(rounds>=1000&&rounds<=100000))return false;const a=await derive(p,salt,rounds);let d=a.length^expected.length;for(let i=0;i<expected.length;i++)d|=expected.charCodeAt(i)^(a.charCodeAt(i)||0);return d===0;}
+const needsRehash=h=>parseHash(h).rounds!==ROUNDS;
 function fail(message,status=400){throw Object.assign(new Error(message),{status});}
 function text(v,max=500){return typeof v==='string'?v.trim().slice(0,max):'';}
 function password(v){if(typeof v!=='string'||v.length<10||v.length>128)fail('Use a password between 10 and 128 characters.');return v;}
@@ -28,6 +37,7 @@ async function publicLimit(req,env){const key=await digest('public|'+(req.header
 async function requireJob(env,u,key){const job=await one(env,key,'jobs');if(!job||!canJob(u,job))fail('Job not found or access denied.',404);return job;}
 function cookie(req,value,max=604800){return `crm_session=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${max}${new URL(req.url).protocol==='https:'?'; Secure':''}`;}
 export default {async fetch(req,env){
+  ROUNDS=roundsFrom(env);
  const url=new URL(req.url),path=url.pathname.replace(/\/$/,''),method=req.method;
  const origin=req.headers.get('Origin');const local=['http://localhost:3002','http://127.0.0.1:3002'];
  const allowedOrigin=origin&&(origin===url.origin||origin===env.APP_ORIGIN||(url.hostname==='localhost'||url.hostname==='127.0.0.1')&&local.includes(origin));
@@ -49,7 +59,7 @@ export default {async fetch(req,env){
    await env.DB.prepare('INSERT INTO attempts VALUES(?,1,?) ON CONFLICT(id) DO UPDATE SET count=CASE WHEN expires<? THEN 1 ELSE count+1 END,expires=CASE WHEN expires<? THEN excluded.expires ELSE expires END').bind(key,Date.now()+900000,Date.now(),Date.now()).run();
    let u=await env.DB.prepare('SELECT * FROM users WHERE email=?').bind(e).first();
    if(!u||!await verify(p,u.password))fail('Email or password is incorrect.',401);if(u.status!=='Active')fail('Your account is awaiting activation or has been suspended.',403);
-   await env.DB.prepare('DELETE FROM attempts WHERE id=?').bind(key).run();const token=hex(crypto.getRandomValues(new Uint8Array(32)));
+   await env.DB.prepare('DELETE FROM attempts WHERE id=?').bind(key).run();if(needsRehash(u.password))await env.DB.prepare('UPDATE users SET password=? WHERE id=?').bind(await hash(p),u.id).run();const token=hex(crypto.getRandomValues(new Uint8Array(32)));
    await env.DB.prepare('INSERT INTO sessions VALUES(?,?,?)').bind(await digest(token),u.id,Date.now()+604800000).run();await audit(env,u,'Signed in');return json({user:safeUser(await hydrate(env,u))},200,{...cors,'Set-Cookie':cookie(req,token)});
   }
   if(path==='/api/reset-request'&&method==='POST'){await body(req);return json({message:'Please contact your CoreServe administrator for a one-time password reset link. Automated email delivery is not configured.'},200,cors);}
@@ -67,8 +77,9 @@ export default {async fetch(req,env){
    result.team=has(u,'team.view')||has(u,'users.manage')||has(u,'jobs.assign')?users:users.filter(p=>p.id===u.id||jobs.some(j=>j.cleaner===p.id||j.supervisor===p.id)).map(p=>({id:p.id,name:p.name,role:p.role,roleId:p.roleId,status:p.status}));
    result.cleaners=has(u,'cleaners.view')?(await all(env,'cleaners')).map(r=>redact(u,r,'cleaners')):has(u,'jobs.assign')?(await all(env,'cleaners')).map(r=>({id:r.id,name:r.name,phone:r.phone,cleanerStatus:r.cleanerStatus})):[];
    result.agents=has(u,'agents.view')?await all(env,'agents'):[];
-   for(const kind of ['services','propertyTypes','areas'])result[kind]=has(u,'catalog.view')||has(u,'jobs.create')||has(u,'jobs.edit')||has(u,'enquiries.view')?await all(env,kind):[];
+   for(const kind of ['services','propertyTypes','areas'])result[kind]=has(u,'catalog.view')||has(u,'jobs.create')||has(u,'jobs.edit')||has(u,'enquiries.view')||has(u,'portal.contract')?await all(env,kind):[];
    result.roles=has(u,'roles.manage')||has(u,'users.manage')?await getRoles(env):[];
+   result.options=await all(env,'options');result.portalRequests=await contractorRequests(env,u,all);
    result.audit=(await env.DB.prepare('SELECT audit.*, users.name FROM audit JOIN users ON actor=users.id ORDER BY created DESC LIMIT 100').all()).results.filter(a=>has(u,'jobs.view_all')||a.actor===u.id||ids.has(a.record_id));
    return json(result,200,cors);
   }
@@ -102,6 +113,7 @@ export default {async fetch(req,env){
    await env.DB.batch([env.DB.prepare('UPDATE users SET role_key=?,status=? WHERE id=?').bind(role.id,b.status,key),env.DB.prepare('DELETE FROM sessions WHERE user_id=?').bind(key),env.DB.prepare('UPDATE tracking_sessions SET stopped=? WHERE user_id=? AND stopped IS NULL').bind(now(),key)]);
    await audit(env,u,'Changed account access',key);return json({ok:true},200,cors);
   }
+  const portalResult=await portal(req,env,u,{path,method,body,all,one,save,audit,json,cors});if(portalResult)return portalResult;
   const operationResult=await operations(req,env,u,{path,method,body,all,one,save,audit,json,cors,canJob});if(operationResult)return operationResult;
   const tracked=await tracking(req,env,u,{path,method,body,one,json,cors,audit});if(tracked)return tracked;
   if(path==='/api/reset-link'&&method==='POST'){
@@ -119,13 +131,14 @@ export default {async fetch(req,env){
     need(u,'jobs.view');if(!key)need(u,'jobs.create');if(method==='DELETE'){need(u,'jobs.delete');if(!existing||!canJob(u,existing))fail('Access denied.',403);await env.DB.batch([env.DB.prepare('DELETE FROM records WHERE id=? AND kind=?').bind(key,kind),env.DB.prepare('UPDATE tracking_sessions SET stopped=? WHERE job_id=? AND stopped IS NULL').bind(now(),key)]);await audit(env,u,'Deleted jobs',key);return json({ok:true},200,cors);}if(existing&&!canJob(u,existing))fail('Access denied.',403);if(existing&&method!=='DELETE'&&!has(u,'jobs.edit')&&!has(u,'jobs.work')&&!has(u,'jobs.review')&&!has(u,'jobs.assign'))fail('Job update permission required.',403);
     const status=['Unassigned','Assigned','In progress','Awaiting review','Completed','Cancelled','Re-clean requested'].includes(b.status)?b.status:existing?.status||'Unassigned';
     if(!has(u,'jobs.edit')&&existing){const permitted=has(u,'jobs.work')?['In progress','Awaiting review',...(has(u,'jobs.review')?['Completed']:[])]:has(u,'jobs.review')?['Completed']:[];if(status!==existing.status&&!permitted.includes(status))fail('Status change not permitted.',403);if(['Completed','Cancelled'].includes(existing.status))fail('Completed or cancelled jobs are locked.');if(status==='Completed'&&existing.status!=='Awaiting review')fail('Only reviewed jobs can be completed.');}
+    if(existing?.assignmentStatus==='Offered'&&existing.cleaner===u.id&&!has(u,'jobs.edit')&&status!==existing.status)fail('Accept this job in your portal before starting it.',409);
     if(status==='Completed'&&(!existing||existing.status!=='Awaiting review'||!has(u,'jobs.review')))fail('A supervisor must review a submitted job before completion.',403);
     if(status==='Awaiting review'){if(!Array.isArray(b.checklist)||b.checklist.length!==6||!b.checklist.every(x=>x===true))fail('Complete all six checklist items.');if(!(await all(env,'evidence')).some(e=>e.jobId===key&&(!existing?.reviewCycleAt||e.created>=existing.reviewCycleAt)))fail('Upload job evidence before submitting.');}
     const assignment=await directoryAssignment(env,u,b,existing,one);if('cleaner' in b)b.cleaner=assignment.cleaner;
     const fields=['title','service','customer','address','postcode','date','time','end','rooms','notes','cleaner','supervisor'];data=existing?{...existing}:{};for(const field of fields)if(field in b){const permitted=['cleaner','supervisor'].includes(field)?has(u,'jobs.assign'):has(u,'jobs.edit')||!key&&has(u,'jobs.create');if(permitted)data[field]=text(b[field],field==='notes'?2000:300);else if(String(b[field]||'')!==String(existing?.[field]||''))fail('You cannot edit '+field+'.',403);}delete data.id;delete data.version;
     if(!text(data.title)||!text(data.address)||!/^\d{4}-\d{2}-\d{2}$/.test(data.date||''))fail('Job title, address and date are required.');
     for(const field of ['cleaner','supervisor'])if(data[field]){const target=await hydrate(env,await env.DB.prepare('SELECT * FROM users WHERE id=?').bind(data[field]).first());if(!target||target.status!=='Active'||!has(target,'jobs.view')||!has(target,field==='cleaner'?'jobs.work':'jobs.review'))fail('Select an active team member with the required work or review permission.');}
-    data.status=status;data=normalizeOperation('jobs',b,data,u);data.cleanerProfileId=assignment.cleanerProfileId;
+    data.status=status;data=normalizeOperation('jobs',b,data,u);data.cleanerProfileId=assignment.cleanerProfileId;if((data.cleaner||'')!==(existing?.cleaner||''))data.assignmentStatus=await offerStatus(env,data.cleaner);
     data.status=status;if(status==='Completed'&&existing?.status!=='Completed')data.completionDate=now().slice(0,10);const list=Array.isArray(b.checklist)&&b.checklist.length===6?b.checklist.map(Boolean):data.checklist||Array(6).fill(false);if(existing&&JSON.stringify(list)!==JSON.stringify(existing.checklist)&&!has(u,'jobs.work'))fail('Checklist permission required.',403);data.checklist=list;if(status==='Re-clean requested'&&existing?.status!=='Re-clean requested'){data.checklist=Array(6).fill(false);data.reviewCycleAt=now();}if(status==='Cancelled')data.leadStatus='Lost';if(!data.cleaner&&!data.cleanerProfileId&&status==='Assigned')data.status='Unassigned';
    }else if(['issues','locations'].includes(kind)){
     if(method!=='POST')fail('These entries cannot be changed or deleted.',403);need(u,'jobs.view');need(u,kind==='locations'?'locations.track':'jobs.work');const job=await requireJob(env,u,text(b.jobId||existing?.jobId));if(kind==='locations'){if(![job.cleaner,job.supervisor].includes(u.id))fail('Check-ins are only available on your assigned jobs.',403);const c=coordinates(b);data={jobId:job.id,...c,actor:u.id,created:now(),action:b.action==='Check out'?'Check out':'Check in'};if(data.action==='Check out')await env.DB.prepare('UPDATE tracking_sessions SET stopped=? WHERE user_id=? AND job_id=? AND stopped IS NULL').bind(now(),u.id,job.id).run();}else{if(!text(b.title))fail('An issue title is required.');data={jobId:job.id,title:text(b.title),details:text(b.details,2000),actor:u.id,created:now()};}
@@ -133,12 +146,12 @@ export default {async fetch(req,env){
     need(u,kind+'.view');need(u,kind+'.'+(method==='POST'?'create':method==='DELETE'?'delete':'edit'));if(method!=='DELETE'&&!text(b.name))fail('Name is required.');data={name:text(b.name,200),details:text(b.details,2000),email:text(b.email,254),phone:text(b.phone,40),address:text(b.address),stage:['New enquiry','Quote sent','Follow-up','Booked'].includes(b.stage)?b.stage:'New enquiry'};
    }
    if(method==='DELETE'){await env.DB.prepare('DELETE FROM records WHERE id=? AND kind=?').bind(key,kind).run();if(kind==='jobs')await env.DB.prepare('UPDATE tracking_sessions SET stopped=? WHERE job_id=? AND stopped IS NULL').bind(now(),key).run();await audit(env,u,'Deleted '+kind,key);return json({ok:true},200,cors);}
-   const record=await save(env,kind,data,key,b.version||0);if(kind==='jobs')await env.DB.prepare("UPDATE tracking_sessions SET stopped=? WHERE job_id=? AND stopped IS NULL AND (?<>'In progress' OR user_id NOT IN (?,?))").bind(now(),record.id,record.status,record.cleaner||'',record.supervisor||'').run();await audit(env,u,(key?'Updated ':'Created ')+kind,record.id);return json(redact(u,record,kind),key?200:201,cors);
+   const record=await save(env,kind,data,key,b.version||0);if(kind==='jobs')await rememberOptions(env,record,{all,save});if(kind==='jobs')await env.DB.prepare("UPDATE tracking_sessions SET stopped=? WHERE job_id=? AND stopped IS NULL AND (?<>'In progress' OR user_id NOT IN (?,?))").bind(now(),record.id,record.status,record.cleaner||'',record.supervisor||'').run();await audit(env,u,(key?'Updated ':'Created ')+kind,record.id);return json(redact(u,record,kind),key?200:201,cors);
   }
   fail('Endpoint not found.',404);
  }catch(e){if(!e.status)console.error('CRM request failed',e.message);return json({error:e.status?e.message:'The request could not be completed. Please try again.'},e.status||500,cors);}
 },async scheduled(event,env,ctx){ctx.waitUntil(env.DB.batch([
- env.DB.prepare('DELETE FROM tracking_sessions WHERE updated<?').bind(new Date(Date.now()-30*86400000).toISOString()),
+ env.DB.prepare('DELETE FROM tracking_sessions WHERE updated<?').bind(new Date(Date.now()-90*86400000).toISOString()),
  env.DB.prepare('UPDATE tracking_sessions SET stopped=? WHERE stopped IS NULL AND started<?').bind(now(),new Date(Date.now()-8*3600000).toISOString()),
  env.DB.prepare('DELETE FROM sessions WHERE expires<?').bind(Date.now()),
  env.DB.prepare('DELETE FROM reset_tokens WHERE expires<?').bind(Date.now()),
