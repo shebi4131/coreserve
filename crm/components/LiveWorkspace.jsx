@@ -21,6 +21,9 @@ import Pagination, {usePagination} from './Pagination';
 import {MultiSelect, SelectEnhancer} from './SmartSelect';
 import {PhotoGallery, PhotoUploader} from './PhotoGallery';
 import Schedule from './Schedule';
+import RowMenu from './RowMenu';
+import Templates from './Templates';
+import {BookingDialog, LeadPicker} from './LeadDialogs';
 import {Avatar, Badge, Empty, Field, Icon, PageHeading} from './ui';
 import {DeliveryFields, JobBusinessFields, MoneyFields, PaymentsPanel, readOperationForm} from './OperationFields';
 import {finance, gbp} from '../lib/operations.mjs';
@@ -30,8 +33,10 @@ const stages = ['Unassigned', 'Assigned', 'In progress', 'Awaiting review', 'Com
 const today = () => new Date().toLocaleDateString('en-CA', {timeZone: 'Europe/London'});
 // Menus grouped by how they are used. Each group opens with its overview and ends with its reports.
 const navGroups = [
-  ['Leads & sales', ['leads', 'enquiries', 'pipeline', 'quotes', 'followups', 'bookings', 'customers', 'lead-reports']],
-  ['Jobs & delivery', ['dashboard', 'jobs', 'schedule', 'tracker', 'locations', 'reports']],
+  ['Leads', ['leads', 'enquiries', 'pipeline', 'followups', 'lead-reports']],
+  ['Quotes → Bookings → Jobs', ['quotes', 'bookings', 'jobs', 'invoices']],
+  ['Customers & messages', ['customers', 'templates']],
+  ['Jobs & delivery', ['dashboard', 'schedule', 'tracker', 'locations', 'reports']],
   ['Subcontractor portal', ['portal-jobs']],
   ['Contractor portal', ['portal-requests', 'portal-new']],
   ['Other', ['cleaners', 'agents', 'catalog']],
@@ -55,32 +60,6 @@ function PagedGrid({items, render, label, className = 'card-grid', pageSize = 12
 }
 
 /** One icon per row that opens Open / Edit / Delete. The list floats above the page so table scrolling never clips it. */
-function RowMenu({label, items}) {
-  const [pos, setPos] = useState(null), box = useRef(null), list = useRef(null);
-  const open = !!pos;
-  function toggle() {
-    if (open) { setPos(null); return; }
-    const r = box.current.getBoundingClientRect(), height = 52 + items.filter(Boolean).length * 40;
-    const up = innerHeight - r.bottom < height + 12 && r.top > height + 12;
-    setPos({right: Math.max(8, innerWidth - r.right), ...(up ? {bottom: innerHeight - r.top + 6} : {top: r.bottom + 6})});
-  }
-  useEffect(() => {
-    if (!open) return;
-    const close = e => { if (!box.current?.contains(e.target) && !list.current?.contains(e.target)) setPos(null); };
-    const esc = e => { if (e.key === 'Escape') { setPos(null); box.current?.querySelector('button')?.focus(); } };
-    const away = e => { if (!list.current?.contains(e.target)) setPos(null); };
-    document.addEventListener('mousedown', close); document.addEventListener('keydown', esc);
-    addEventListener('scroll', away, true); addEventListener('resize', away);
-    list.current?.querySelector('button')?.focus();
-    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); removeEventListener('scroll', away, true); removeEventListener('resize', away); };
-  }, [open]);
-  const shown = items.filter(Boolean);
-  if (!shown.length) return null;
-  return <div className="row-menu" ref={box}>
-    <button type="button" className="icon-button row-menu-toggle" aria-haspopup="menu" aria-expanded={open} aria-label={'Actions for ' + label} onClick={toggle}><Icon name="EllipsisVertical" size={18} /></button>
-    {open && createPortal(<div ref={list} className="row-menu-list" role="menu" style={pos}>{shown.map(item => <button type="button" role="menuitem" key={item.label} className={item.danger ? 'danger' : ''} disabled={item.disabled} onClick={() => { setPos(null); item.onClick(); }}><Icon name={item.icon} size={16} />{item.label}</button>)}</div>, document.body)}
-  </div>;
-}
 
 function JobsTable({jobs, state, user, onOpen, onEdit, onDelete, busy, resetKey = '', pageSize = 10}) {
   const pager = usePagination(jobs, {pageSize, resetKey});
@@ -190,6 +169,11 @@ export default function LiveWorkspace() {
   // Keyed by its label so buttons built in a loop (Check in / Check out) are unique siblings.
   const button = (text, fn, secondary = false, icon) => <button key={text} disabled={busy} className={`button ${secondary ? 'secondary' : ''}`} onClick={fn}>{icon && <Icon name={icon} size={17} />}{text}</button>;
   function showRecord(kind, record = null) { setError(''); setDrawer({kind, record}); }
+  // New jobs start from a booking: pick the booked lead, then add the date, time and cleaner. A job without a booking is still possible.
+  const [jobFlow, setJobFlow] = useState(null);
+  const bookedLeads = (state.enquiries || []).filter(r => r.leadStatus === 'Booked');
+  function newJob() { if (has(user, 'enquiries.view') && has(user, 'bookings.manage')) setJobFlow({step: 'pick'}); else showRecord('jobs'); }
+  const flowPerform = async (action, success) => { const ok = await run(action); if (ok && success) notify(success); return ok; };
   async function patchJob(changes) { await run(() => api(`/records/jobs/${job.id}`, {method: 'PATCH', body: {...job, ...changes}}), 'Job updated.'); }
   const assigneeName = j => state.cleaners.find(c => c.id === j.cleanerProfileId)?.name || state.team.find(t => t.id === j.cleaner)?.name || 'Unassigned';
   const jobsTable = (jobs, props = {}) => <JobsTable jobs={jobs} state={state} user={user} busy={busy} onOpen={openJob} onEdit={j => showRecord('jobs', j)} onDelete={j => setDrawer({kind: 'delete', record: j, collection: 'jobs'})} {...props} />;
@@ -275,16 +259,17 @@ export default function LiveWorkspace() {
         {page === 'home' ? null : !allowed.includes(page) && !['tour', 'notifications'].includes(page)
           ? <Empty text="Your role does not have access to this area." hint="Ask an administrator if you need access." icon="Lock" />
           : <>
-            {page === 'dashboard' && <OperationsDashboard state={state} user={user} createJob={() => showRecord('jobs')} jobsTable={jobsTable} />}
+            {page === 'dashboard' && <OperationsDashboard state={state} user={user} createJob={newJob} jobsTable={jobsTable} />}
             {['cleaners', 'agents', 'catalog', 'enquiries'].includes(page) && <OperationsPage page={page} state={state} user={user} refresh={refresh} />}
-            {['leads', 'pipeline', 'quotes', 'followups', 'bookings', 'lead-reports'].includes(page) && <LeadsHub key={page} page={page} state={state} user={user} refresh={refresh} />}
+            {page === 'templates' && <Templates state={state} user={user} refresh={refresh} />}
+            {['leads', 'pipeline', 'quotes', 'followups', 'bookings', 'lead-reports', 'invoices'].includes(page) && <LeadsHub key={page} page={page} state={state} user={user} refresh={refresh} />}
             {page === 'portal-jobs' && <SubcontractorJobs state={state} user={user} refresh={refresh} />}
             {page === 'portal-requests' && <ContractorRequests state={state} user={user} />}
             {page === 'portal-new' && <ContractorRequestForm state={state} refresh={refresh} />}
 
             {page === 'jobs' && segments.length === 1 && <>
               <PageHeading eyebrow="Job management" title={user.role === 'Cleaner' ? 'My jobs' : 'Jobs'} copy="Assignments and progress, with one clear next step.">
-                {has(user, 'jobs.create') && button('Create a job', () => showRecord('jobs'), false, 'Plus')}
+                {has(user, 'jobs.create') && button('Create a job', newJob, false, 'Plus')}
               </PageHeading>
               <div className="status-chips" role="group" aria-label="Filter jobs by status">
                 {['All jobs', ...stages].map(s => {
@@ -377,13 +362,14 @@ export default function LiveWorkspace() {
 
             {page === 'schedule' && <>
               <PageHeading eyebrow="Team calendar" title="Schedule" copy="Your jobs by day, week or month. Select a job to open it.">
-                {has(user, 'jobs.create') && button('Schedule a job', () => showRecord('jobs'), false, 'Plus')}
+                {has(user, 'jobs.create') && button('Schedule a job', newJob, false, 'Plus')}
               </PageHeading>
-              <Schedule jobs={state.jobs} date={date} setDate={setDate} today={today()} onOpen={openJob} assignee={j => assigneeName(j) === 'Unassigned' ? '' : assigneeName(j)} onCreate={has(user, 'jobs.create') ? () => showRecord('jobs') : null} />
+              <Schedule jobs={state.jobs} date={date} setDate={setDate} today={today()} onOpen={openJob} assignee={j => assigneeName(j) === 'Unassigned' ? '' : assigneeName(j)} onCreate={has(user, 'jobs.create') ? newJob : null} />
             </>}
 
             {['customers', 'properties'].includes(page) && <>
-              <PageHeading eyebrow={page === 'customers' ? 'Relationships' : 'Property records'} title={page === 'customers' ? 'Customers' : 'Properties'} copy={page === 'customers' ? 'Good relationships start here.' : 'Every property. Every detail.'}>
+              <PageHeading eyebrow={page === 'customers' ? 'Relationships' : 'Property records'} title={page === 'customers' ? 'Customers' : 'Properties'} copy={page === 'customers' ? 'Everyone who has enquired or booked. New customers are added automatically from leads and website quotes.' : 'Every property. Every detail.'}>
+                {page === 'customers' && has(user, 'customers.create') && button('Add missing from leads', () => run(async () => { const r = await api('/customers/sync', {method: 'POST'}); notify(r.added ? `${r.added} customer${r.added === 1 ? '' : 's'} added from leads.` : 'Every lead is already a customer.'); }), true, 'UserRoundPlus')}
                 {has(user, page + '.create') && button('Add ' + (page === 'customers' ? 'customer' : 'property'), () => showRecord(page), false, 'Plus')}
               </PageHeading>
               {state[page].length
@@ -500,6 +486,9 @@ export default function LiveWorkspace() {
       <footer className="workspace-footer"><span>CoreServe Workspace</span><span>Thoughtfully organised. Carefully delivered.</span></footer>
     </div>
 
+    {jobFlow?.step === 'pick' && <LeadPicker title="Create a job from which booking?" eyebrow="STEP 1 · CHOOSE A BOOKING" leads={bookedLeads} empty="No bookings are waiting for a job. Book a lead first, or create a job without a booking." foot="bookings without a job yet" onClose={() => setJobFlow(null)} onPick={lead => setJobFlow({step: 'book', lead})}
+      extra={<button type="button" className="text-link" onClick={() => { setJobFlow(null); showRecord('jobs'); }}><Icon name="Plus" size={15} />Create a job without a booking</button>} />}
+    {jobFlow?.step === 'book' && <BookingDialog lead={jobFlow.lead} state={state} user={user} perform={flowPerform} busy={busy} onClose={() => setJobFlow(null)} />}
     {drawer && <div className={`modal-backdrop${drawer.kind === 'delete' ? ' centered' : ''}`} onMouseDown={e => { if (e.target === e.currentTarget && !busy) setDrawer(null); }}>
       <section className={`drawer${drawer.kind === 'delete' ? ' confirm' : ''}`} role="dialog" aria-modal="true" aria-labelledby="drawer-title">
         <header className="drawer-head">
@@ -543,7 +532,7 @@ export default function LiveWorkspace() {
                     <Field disabled={!!drawer.record && !has(user, 'jobs.edit')} name="end" label="Finish" type="time" value={drawer.record?.end || '11:00'} required />
                   </div>
                   <div className="form-row">
-                    <Field disabled={!has(user, 'jobs.assign')} name="cleaner" label="Cleaner" value={drawer.record?.cleanerProfileId ? 'directory:' + drawer.record.cleanerProfileId : drawer.record?.cleaner} options={[{value: '', label: 'Assign later'}, ...state.cleaners.filter(c => !['Paused', 'Left'].includes(c.cleanerStatus)).map(c => ({value: 'directory:' + c.id, label: c.name + ' · directory'})), ...state.team.filter(t => has(t, 'jobs.work') && has(t, 'jobs.view') && t.status === 'Active').map(t => ({value: t.id, label: t.name + ' · ' + t.role}))]} />
+                    <Field disabled={!has(user, 'jobs.assign')} name="cleaner" label="Cleaner" value={drawer.record?.cleanerProfileId ? 'directory:' + drawer.record.cleanerProfileId : drawer.record?.cleaner} options={[{value: '', label: 'Assign later'}, ...state.cleaners.filter(c => !['Paused', 'Left', 'Applicant'].includes(c.cleanerStatus)).map(c => ({value: 'directory:' + c.id, label: c.name + ' · directory'})), ...state.team.filter(t => has(t, 'jobs.work') && has(t, 'jobs.view') && t.status === 'Active').map(t => ({value: t.id, label: t.name + ' · ' + t.role}))]} />
                     <Field disabled={!has(user, 'jobs.assign')} name="supervisor" label="Supervisor" value={drawer.record?.supervisor} options={[{value: '', label: 'Assign later'}, ...state.team.filter(t => has(t, 'jobs.review') && has(t, 'jobs.view') && t.status === 'Active').map(t => ({value: t.id, label: t.name}))]} />
                   </div>
                   <Field disabled={!!drawer.record && !has(user, 'jobs.edit')} name="status" label="Status" value={drawer.record?.status} options={stages} />

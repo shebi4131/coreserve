@@ -1,4 +1,5 @@
-import {operations,redact,normalizeOperation,directoryAssignment,rememberOptions} from './operations.mjs';
+import {operations,redact,normalizeOperation,directoryAssignment,rememberOptions,ensureCustomer} from './operations.mjs';
+import {intake} from './intake.mjs';
 import {portal,offerStatus,contractorRequests} from './portal.mjs';
 import {has,need,hydrate,getRoles,validateRole,grantable} from './access.mjs';
 import {tracking,coordinates} from './tracking.mjs';
@@ -48,6 +49,7 @@ export default {async fetch(req,env){
  const cors=allowedOrigin?{'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Credentials':'true','Vary':'Origin'}:{};
  try{
   if(!path.startsWith('/api'))return env.ASSETS.fetch(req);
+  const fromWebsite=await intake(req,env,{path,method,all,save,json,fail,publicLimit});if(fromWebsite)return fromWebsite;
   if(method==='OPTIONS')return new Response(null,{headers:{...cors,'Access-Control-Allow-Headers':'Content-Type,X-CRM-Request','Access-Control-Allow-Methods':'GET,POST,PATCH,DELETE'}});
   if(method!=='GET'&&(!allowedOrigin||req.headers.get('X-CRM-Request')!=='1'))fail('Request origin rejected.',403);
   if(method==='POST'&&['/api/signup','/api/reset-request'].includes(path))await publicLimit(req,env);
@@ -83,7 +85,7 @@ export default {async fetch(req,env){
    result.agents=has(u,'agents.view')?await all(env,'agents'):[];
    for(const kind of ['services','propertyTypes','areas'])result[kind]=has(u,'catalog.view')||has(u,'jobs.create')||has(u,'jobs.edit')||has(u,'enquiries.view')||has(u,'portal.contract')?await all(env,kind):[];
    result.roles=has(u,'roles.manage')||has(u,'users.manage')?await getRoles(env):[];
-   result.options=await all(env,'options');result.portalRequests=await contractorRequests(env,u,all);
+   result.options=await all(env,'options');result.templates=has(u,'enquiries.view')?await all(env,'templates'):[];result.portalRequests=await contractorRequests(env,u,all);
    result.audit=(await env.DB.prepare('SELECT audit.*, users.name FROM audit JOIN users ON actor=users.id ORDER BY created DESC LIMIT 100').all()).results.filter(a=>has(u,'jobs.view_all')||a.actor===u.id||ids.has(a.record_id));
    return json(result,200,cors);
   }
@@ -151,7 +153,7 @@ export default {async fetch(req,env){
     need(u,kind+'.view');need(u,kind+'.'+(method==='POST'?'create':method==='DELETE'?'delete':'edit'));if(method!=='DELETE'&&!text(b.name))fail('Name is required.');data={name:text(b.name,200),details:text(b.details,2000),email:text(b.email,254),phone:text(b.phone,40),address:text(b.address),stage:['New enquiry','Quote sent','Follow-up','Booked'].includes(b.stage)?b.stage:'New enquiry'};
    }
    if(method==='DELETE'){await env.DB.prepare('DELETE FROM records WHERE id=? AND kind=?').bind(key,kind).run();if(kind==='jobs')await env.DB.prepare('UPDATE tracking_sessions SET stopped=? WHERE job_id=? AND stopped IS NULL').bind(now(),key).run();await audit(env,u,'Deleted '+kind,key);return json({ok:true},200,cors);}
-   const record=await save(env,kind,data,key,b.version||0);if(kind==='jobs')await rememberOptions(env,record,{all,save});if(kind==='jobs')await env.DB.prepare("UPDATE tracking_sessions SET stopped=? WHERE job_id=? AND stopped IS NULL AND (?<>'In progress' OR user_id NOT IN (?,?))").bind(now(),record.id,record.status,record.cleaner||'',record.supervisor||'').run();await audit(env,u,(key?'Updated ':'Created ')+kind,record.id);return json(redact(u,record,kind),key?200:201,cors);
+   const record=await save(env,kind,data,key,b.version||0);if(kind==='jobs'){await rememberOptions(env,record,{all,save});await ensureCustomer(env,record,{all,save});}if(kind==='jobs')await env.DB.prepare("UPDATE tracking_sessions SET stopped=? WHERE job_id=? AND stopped IS NULL AND (?<>'In progress' OR user_id NOT IN (?,?))").bind(now(),record.id,record.status,record.cleaner||'',record.supervisor||'').run();await audit(env,u,(key?'Updated ':'Created ')+kind,record.id);return json(redact(u,record,kind),key?200:201,cors);
   }
   fail('Endpoint not found.',404);
  }catch(e){if(!e.status)console.error('CRM request failed',e.message);return json({error:e.status?e.message:'The request could not be completed. Please try again.'},e.status||500,cors);}

@@ -1,16 +1,18 @@
 import {has,need,deny,hydrate} from './access.mjs';
 import {days,slots,financialFields,sensitiveCleanerFields,leadSources,leadStatuses,bookingStatuses,paymentStatuses,cleanerStatuses,outreachStatuses,lostReasons,paymentMethods,paymentsTotal,paymentStatusFor} from '../lib/operations.mjs';
 import {offerStatus} from './portal.mjs';
+import {cleanDoc,docTotals} from '../lib/documents.mjs';
 const t=(value,max=1000)=>typeof value==='string'?value.trim().slice(0,max):'';
 function date(v){const value=t(v,10),stamp=Date.parse(value+'T12:00:00Z');if(value&&(!/^\d{4}-\d{2}-\d{2}$/.test(value)||!Number.isFinite(stamp)||new Date(stamp).toISOString().slice(0,10)!==value))deny('Enter a valid date.',400);return value;}
 function choice(v,options,fallback){const value=t(v);if(!value)return fallback;if(!options.includes(value))deny('Choose a valid option: '+value,400);return value;}
 function amount(v){if(v===''||v===null||v===undefined)return null;if(typeof v!=='number'||!Number.isSafeInteger(v)||v<0||v>1000000000)deny('Enter a non-negative amount with no more than two decimal places.',400);return v;}
 function number(v,max=10000){if(v===''||v===null||v===undefined)return null;const n=Number(v);if(!Number.isFinite(n)||n<0||n>max)deny('Enter a valid non-negative number.',400);return n;}
 function financeFields(u,b,existing,data,keys=financialFields){for(const key of keys){if(!(key in b))continue;if(!has(u,'finance.view'))need(u,'finance.edit');const value=amount(b[key]);if(value!==(existing?.[key]??null))need(u,'finance.edit');data[key]=value;}}
-export function redact(u,record,kind){const result={...record},quoteOk=has(u,'finance.view')||has(u,'quotes.view');if(!has(u,'finance.view')){if(kind==='jobs'&&has(u,'portal.subcontract')&&record.cleaner===u.id&&record.cleanerPayPence!=null)result.yourPayPence=record.cleanerPayPence;for(const field of [...financialFields,'hourlyRatePence','paymentStatus','invoice','payments'])if(!(field==='quotePence'&&quoteOk))delete result[field];}if(kind==='cleaners'&&!has(u,'cleaners.sensitive'))for(const field of sensitiveCleanerFields)delete result[field];if(!has(u,'jobs.view_all')&&!has(u,'enquiries.view'))delete result.internalNotes;return result;}
+export function redact(u,record,kind){const result={...record},quoteOk=has(u,'finance.view')||has(u,'quotes.view');if(!has(u,'finance.view')){if(kind==='jobs'&&has(u,'portal.subcontract')&&record.cleaner===u.id&&record.cleanerPayPence!=null)result.yourPayPence=record.cleanerPayPence;for(const field of [...financialFields,'hourlyRatePence','paymentStatus','invoice','payments'])if(!(field==='quotePence'&&quoteOk))delete result[field];}if(kind==='cleaners'&&!has(u,'cleaners.sensitive'))for(const field of sensitiveCleanerFields)delete result[field];if(!quoteOk){delete result.quoteDoc;delete result.invoiceDoc;}if(!has(u,'jobs.view_all')&&!has(u,'enquiries.view'))delete result.internalNotes;return result;}
 export function normalizeOperation(kind,b,existing={},u={owner:true}){
  const data={...existing};delete data.id;delete data.version;
  const set=(keys,max=1000)=>{for(const key of keys)if(key in b)data[key]=t(b[key],max);};
+ if(kind==='templates'){set(['name','category','key'],120);set(['body'],6000);if(!data.name||!data.body)deny('Template name and message are required.',400);return data;}
  if(['services','propertyTypes','areas'].includes(kind)){
   set(['name','notes','website','postcodes']);if(!data.name)deny('Name is required.',400);data.active=b.active===undefined?data.active!==false:b.active===true;
   if(kind==='services'&&'startingPricePence' in b)data.startingPricePence=amount(b.startingPricePence);
@@ -43,6 +45,12 @@ export function normalizeOperation(kind,b,existing={},u={owner:true}){
   else{financeFields(u,b,existing,data,financialFields.filter(k=>k!=='amountPaidPence'||!Array.isArray(data.payments)&&!('payments' in b)));
    if('payments' in b){if(!Array.isArray(b.payments)||b.payments.length>200)deny('Invalid payment list.',400);const today=new Date().toISOString().slice(0,10);const list=b.payments.map(p=>({id:t(p?.id,60)||crypto.randomUUID(),date:date(p?.date)||today,amountPence:amount(p?.amountPence),method:t(p?.method,60)||'Other',note:t(p?.note,300)}));if(list.some(p=>!p.amountPence))deny('Each payment needs an amount above zero.',400);if(JSON.stringify(list)!==JSON.stringify(existing.payments||[]))need(u,'finance.edit');data.payments=list;data.amountPaidPence=paymentsTotal(list);}
    data.paymentStatus=paymentStatusFor(Number(data.quotePence)||0,Number(data.amountPaidPence)||0,data.paymentStatus);}
+  // Quote and invoice documents. Saving a lead's quote sets its quoted amount to the quote total.
+  for(const [key,type] of [['quoteDoc','quote'],['invoiceDoc','invoice']])if(key in b){
+   if(!has(u,'quotes.manage')&&!(key==='invoiceDoc'&&has(u,'finance.edit')))deny('Quote permission is required.');
+   const doc=cleanDoc(b[key],type);data[key]=doc&&doc.items.length?doc:null;
+   if(key==='quoteDoc'&&kind==='enquiries'&&data.quoteDoc)data.quotePence=docTotals(data.quoteDoc).total;
+  }
   data.ref=data.ref||'CS-'+crypto.randomUUID().slice(0,8).toUpperCase();data.receivedAt=data.receivedAt||new Date().toISOString().slice(0,10);if(kind==='enquiries')data.stage=data.leadStatus;
   if(kind==='jobs')data.bookingStatus=({'In progress':'In Progress','Awaiting review':'In Progress',Completed:'Completed',Cancelled:'Cancelled','Re-clean requested':'Re-clean Requested',Assigned:'Cleaner Assigned',Unassigned:'Booked'})[data.status]||'Booked';
  }
@@ -53,7 +61,7 @@ export async function directoryAssignment(env,u,b,existing,one){
  let cleaner=b.cleaner===undefined?existing?.cleaner||'':t(b.cleaner,200),profileId=existing?.cleanerProfileId||'';
  if(b.cleaner===undefined)return {cleaner,cleanerProfileId:profileId};
  if(cleaner.startsWith('directory:')){
-  profileId=cleaner.slice(10);const profile=await one(env,profileId,'cleaners');if(!profile||['Paused','Left'].includes(profile.cleanerStatus))deny('Choose an available cleaner profile.',400);
+  profileId=cleaner.slice(10);const profile=await one(env,profileId,'cleaners');if(!profile||['Paused','Left','Applicant'].includes(profile.cleanerStatus))deny('Choose an available cleaner profile.',400);
   need(u,'jobs.assign');const account=profile.email?await hydrate(env,await env.DB.prepare("SELECT * FROM users WHERE lower(email)=? AND status='Active'").bind(profile.email.toLowerCase()).first()):null;cleaner=account&&has(account,'jobs.view')&&has(account,'jobs.work')?account.id:'';
  }else{if(cleaner!==existing?.cleaner)profileId='';if(cleaner){const target=await hydrate(env,await env.DB.prepare('SELECT * FROM users WHERE id=?').bind(cleaner).first());if(!target||target.status!=='Active'||!has(target,'jobs.view')||!has(target,'jobs.work'))deny('Choose an active account with job work permission.',400);}}
  return {cleaner,cleanerProfileId:profileId};
@@ -66,19 +74,20 @@ export async function operations(req,env,u,context){
   const jobDate=date(b.date||record.preferredDate),address=t(b.address)||record.address||'',postcode=t(b.postcode,20)||record.postcode||'';if(!jobDate||!address)deny('Set a property address and job date before booking.',400);
   let quotePence=record.quotePence??null;if('quotePence' in b){quotePence=amount(b.quotePence);if(quotePence!==(record.quotePence??null)&&!has(u,'quotes.manage')&&!has(u,'finance.edit'))deny('Quote permission is required to change the agreed price.');}
   const assignment=await directoryAssignment(env,u,b,record,one);if(b.cleaner&& !has(u,'jobs.assign'))deny();
-  const data={...record,...assignment,address,postcode,quotePence,bookedAt:record.bookedAt||new Date().toISOString().slice(0,10),assignmentStatus:await offerStatus(env,assignment.cleaner),title:t(b.title)||(record.service||'Clean')+' · '+record.name,customer:record.name,notes:t(b.notes,2000)||record.details||'',date:jobDate,time:t(b.time,5)||'09:00',end:t(b.end,5)||'11:00',status:assignment.cleaner||assignment.cleanerProfileId?'Assigned':'Unassigned',leadStatus:'Booked',bookingStatus:'Booked',checklist:Array(6).fill(false)};delete data.id;delete data.version;
+  const data={...record,...assignment,address,postcode,quotePence,bookedAt:record.bookedAt||new Date().toISOString().slice(0,10),assignmentStatus:await offerStatus(env,assignment.cleaner),title:t(b.title)||(record.service||'Clean')+' · '+record.name,customer:record.name,notes:t(b.notes,2000)||record.details||'',date:jobDate,time:t(b.time,5)||'09:00',end:t(b.end,5)||'11:00',status:assignment.cleaner||assignment.cleanerProfileId?'Assigned':'Unassigned',leadStatus:'Booked',bookingStatus:'Booked',checklist:Array(6).fill(false),...('followupDate' in b?{followupDate:date(b.followupDate)}:{})};delete data.id;delete data.version;
   const result=await env.DB.prepare("UPDATE records SET kind='jobs',data=?,version=version+1,updated=? WHERE id=? AND kind='enquiries' AND version=?").bind(JSON.stringify(data),new Date().toISOString(),record.id,Number(b.version)||0).run();if(!result.meta.changes)deny('This lead changed. Refresh before booking.',409);
-  await rememberOptions(env,data,context);await audit(env,u,'Booked lead into a job',record.id);return json(redact(u,await one(env,record.id,'jobs'),'jobs'),200,cors);
+  await rememberOptions(env,data,context);await ensureCustomer(env,data,context);await audit(env,u,'Booked lead into a job',record.id);return json(redact(u,await one(env,record.id,'jobs'),'jobs'),200,cors);
  }
  const jobOps=path.match(/^\/api\/operations\/jobs\/([^/]+)$/);
  if(jobOps&&method==='PATCH'){
   need(u,'jobs.view');if(!has(u,'jobs.edit')&&!has(u,'finance.edit'))deny();const existing=await one(env,jobOps[1],'jobs');if(!existing||!canJob(u,existing))deny('Job not found.',404);const b=await body(req),data=normalizeOperation('jobs',b,existing,u);if(has(u,'jobs.edit')){data.customer=data.name;data.notes=data.details||data.notes;}
   const record=await save(env,'jobs',data,existing.id,Number(b.version)||0);await rememberOptions(env,record,context);await audit(env,u,'Updated job commercial details',record.id);return json(redact(u,record,'jobs'),200,cors);
  }
- const match=path.match(/^\/api\/records\/(cleaners|agents|services|propertyTypes|areas|enquiries)(?:\/([^/]+))?$/);
+ if(path==='/api/customers/sync'&&method==='POST'){need(u,'customers.view');need(u,'customers.create');const added=await syncCustomers(env,context);await audit(env,u,'Added '+added+' customers from leads');return json({added},200,cors);}
+ const match=path.match(/^\/api\/records\/(cleaners|agents|services|propertyTypes|areas|enquiries|templates)(?:\/([^/]+))?$/);
  if(!match||!['POST','PATCH','DELETE'].includes(method))return null;
  const [,kind,key]=match,group=['services','propertyTypes','areas'].includes(kind)?'catalog':kind;
- need(u,group+'.view');need(u,kind==='enquiries'?'enquiries.'+(method==='POST'?'create':method==='DELETE'?'delete':'edit'):group+'.manage');
+ if(kind==='templates'){need(u,'enquiries.view');need(u,'enquiries.edit');}else{need(u,group+'.view');need(u,kind==='enquiries'?'enquiries.'+(method==='POST'?'create':method==='DELETE'?'delete':'edit'):group+'.manage');}
  if(method==='POST'&&key||method!=='POST'&&!key)deny('Invalid record URL.',400);
  const existing=key?await one(env,key,kind):null;if(key&&!existing)deny('Record not found.',404);
  if(method==='DELETE'){
@@ -89,11 +98,26 @@ export async function operations(req,env,u,context){
  const b=await body(req),data=normalizeOperation(kind,b,existing||{},u);
  if(kind==='enquiries'&&data.ref!==existing?.ref&&[...await all(env,'enquiries'),...await all(env,'jobs')].some(r=>r.id!==key&&String(r.ref||'').toLowerCase()===String(data.ref).toLowerCase()))deny('Another lead already uses this Lead ID.',409);
  if(['services','propertyTypes','areas'].includes(kind)&&(await all(env,kind)).some(r=>r.id!==key&&r.name.toLowerCase()===data.name.toLowerCase()))deny('This name already exists.',409);
- const record=await save(env,kind,data,key,Number(b.version)||0);await rememberOptions(env,record,context);await audit(env,u,(key?'Updated ':'Created ')+kind,record.id);return json(redact(u,record,kind),key?200:201,cors);
+ const record=await save(env,kind,data,key,Number(b.version)||0);await rememberOptions(env,record,context);if(kind==='enquiries')await ensureCustomer(env,record,context);await audit(env,u,(key?'Updated ':'Created ')+kind,record.id);return json(redact(u,record,kind),key?200:201,cors);
 }
 /** Save values people typed after choosing "Other" so the dropdown offers them next time. */
 export async function rememberOptions(env,record,{all,save}){
  const wanted=[['leadSources',record.source,leadSources],['lostReasons',record.lostReason,lostReasons],...(record.payments||[]).map(p=>['paymentMethods',p.method,paymentMethods])].filter(([,value,builtIn])=>value&&!builtIn.includes(value));
  if(!wanted.length)return;const known=await all(env,'options');
  for(const [list,value] of wanted)if(!known.some(o=>o.list===list&&o.value.toLowerCase()===value.toLowerCase())){known.push(await save(env,'options',{list,value}));}
+}
+
+/** Customers are added automatically from leads and jobs. A phone number or email already on file means the customer exists. */
+const digits=v=>String(v||'').replace(/\D/g,'').slice(-10);
+const sameCustomer=(c,r)=>{const p=digits(r.phone),e=t(r.email,254).toLowerCase();return !!(p.length>=9&&digits(c.phone)===p||e&&String(c.email||'').toLowerCase()===e);};
+function customerFrom(r){const e=t(r.email,254).toLowerCase();return {name:t(r.name||r.customer,200),phone:t(r.phone,40),email:/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)?e:'',address:[r.address,r.postcode].filter(Boolean).join(', ').slice(0,500),details:`Added automatically from lead ${r.ref||''}${r.source?' · '+r.source:''}.`,stage:'New enquiry'};}
+export async function ensureCustomer(env,record,{all,save},known=null){
+ try{const c=customerFrom(record);if(!c.name||digits(c.phone).length<9&&!c.email)return null;const list=known||await all(env,'customers');if(list.some(x=>sameCustomer(x,c)))return null;const saved=await save(env,'customers',c);list.push(saved);return saved;}
+ catch(e){console.error('Customer auto-add failed',e.message);return null;}
+}
+export async function syncCustomers(env,context){
+ const list=await context.all(env,'customers');let added=0;
+ const rows=[...await context.all(env,'enquiries'),...await context.all(env,'jobs')].sort((a,b)=>String(a.receivedAt||'').localeCompare(String(b.receivedAt||'')));
+ for(const r of rows)if(await ensureCustomer(env,r,context,list))added++;
+ return added;
 }

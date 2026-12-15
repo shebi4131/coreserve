@@ -6,7 +6,10 @@ import {api} from '../lib/api';
 import {has} from '../lib/permissions.mjs';
 import {customOptions, finance, gbp, leadSources} from '../lib/operations.mjs';
 import {addDays, allLeads, bookingDate, breakdown, dailySeries, followupBuckets, hasQuote, inRange, isBooked, isLost, leadDate, leadStatus, monthKey, monthLabel, openStages, pipelineStages, quoteDate, ranges, shortDate, summary, ukToday, withinRange} from '../lib/leads.mjs';
-import {BookingDialog, DeleteLeadDialog, LeadPicker, LostDialog, QuoteDialog} from './LeadDialogs';
+import {BookingDialog, DeleteLeadDialog, Dialog, LeadPicker, LostDialog} from './LeadDialogs';
+import RowMenu from './RowMenu';
+import {DocumentBuilder, DocumentPreview} from './Documents';
+import {docTotals} from '../lib/documents.mjs';
 import {useToast} from './Toaster';
 import Pagination, {usePagination} from './Pagination';
 
@@ -18,7 +21,9 @@ const pageCopy = {
   followups: ['LEADS & SALES', 'Follow-ups', 'Leads to call back, and when. Overdue first.'],
   bookings: ['LEADS & SALES', 'Bookings', 'Leads you have booked. Create the job, assign it, then track the work and payments on the job.'],
   'lead-reports': ['LEADS & SALES', 'Lead reports', 'Which sources, services and areas bring work that converts.'],
+  invoices: ['SALES FLOW', 'Invoices', 'Invoices for booked work: what is paid, what is due and what is overdue. Preview, send or edit each one.'],
 };
+for (const k of ['quotes', 'bookings']) pageCopy[k][0] = 'SALES FLOW';
 
 const openHref = (r, action) => r.collection === 'jobs' ? '/jobs/detail/?id=' + r.id : `/enquiries/?open=${r.id}${action ? '&action=' + action : ''}`;
 const waLink = phone => { const d = String(phone || '').replace(/\D/g, ''); return d ? 'https://wa.me/' + (d.startsWith('0') ? '44' + d.slice(1) : d) : ''; };
@@ -146,26 +151,39 @@ export default function LeadsHub({page, state, user, refresh}) {
   function move(r, stage) {
     if (!stage || !canMove(r) || stage === leadStatus(r)) return;
     if (stage === 'Booked') { if (canBook) setDialog({type: 'book', lead: r}); else notify('Your role cannot book leads.', 'error'); return; }
-    if (stage === 'Quote Sent' && canQuote && !hasQuote(r)) { setDialog({type: 'quote', lead: r}); return; }
+    if (stage === 'Quote Sent' && canQuote && !hasQuote(r)) { setDialog({type: 'doc', kind: 'quote', lead: r}); return; }
     if (['Lost', 'Not Interested'].includes(stage)) { setDialog({type: 'lost', lead: r, stage}); return; }
     patch(r, {leadStatus: stage}, `${r.name || 'Lead'} moved to ${stage}.`);
   }
   const close = () => setDialog(null);
+  /** Follow-up done: the lead moves to the stage chosen. Quote, booking and lost ask for their details first. */
+  function doneChoose(r, stage, date) {
+    if (stage === 'keep') return patch(r, {followupDate: ''}, 'Follow-up done.').then(ok => ok && close());
+    if (stage === 'Contacted') return patch(r, {followupDate: '', leadStatus: 'Contacted'}, `Follow-up done. ${r.name || 'Lead'} moved to Contacted.`).then(ok => ok && close());
+    if (stage === 'Follow-up') return patch(r, {followupDate: date, leadStatus: 'Follow-up'}, `Next follow-up set for ${shortDate(date)}.`).then(ok => ok && close());
+    if (stage === 'Quote Sent') return setDialog({type: 'doc', kind: 'quote', lead: r});
+    if (stage === 'Booked') return setDialog({type: 'book', lead: r, clearFollowup: true});
+    setDialog({type: 'lost', lead: r, stage});
+  }
   // Pickers list every lead that is not booked yet (and has not become a job).
   const openLeads = leads.filter(r => r.collection !== 'jobs' && !isBooked(r));
   const modal = dialog && <>
-    {dialog.type === 'book' && <BookingDialog lead={dialog.lead} state={state} user={user} perform={perform} busy={busy} onClose={close} />}
-    {dialog.type === 'quote' && <QuoteDialog lead={dialog.lead} perform={perform} busy={busy} onClose={close} />}
+    {dialog.type === 'book' && <BookingDialog lead={dialog.lead} state={state} user={user} perform={perform} busy={busy} onClose={close} clearFollowup={dialog.clearFollowup} />}
+    {dialog.type === 'doc' && <DocumentBuilder kind={dialog.kind} record={dialog.lead} state={state} user={user} perform={perform} busy={busy} onClose={close} />}
+    {dialog.type === 'preview' && <DocumentPreview kind={dialog.kind} record={dialog.lead} onClose={close} onEdit={canQuote || has(user, 'finance.edit') ? () => setDialog({...dialog, type: 'doc'}) : null} />}
+    {dialog.type === 'done' && <DoneDialog lead={dialog.lead} busy={busy} canQuote={canQuote} canBook={canBook} onClose={close} onChoose={(stage, date) => doneChoose(dialog.lead, stage, date)} />}
+    {dialog.type === 'pick-invoice' && <LeadPicker title="Invoice which booking?" leads={leads.filter(r => isBooked(r) && !r.invoiceDoc)} empty="Every booking already has an invoice." foot="booked leads and jobs without an invoice" onClose={close} onPick={lead => setDialog({type: 'doc', kind: 'invoice', lead})} />}
     {dialog.type === 'lost' && <LostDialog lead={dialog.lead} stage={dialog.stage} state={state} perform={perform} busy={busy} onClose={close} />}
     {dialog.type === 'delete' && <DeleteLeadDialog lead={dialog.lead} perform={perform} busy={busy} onClose={close} />}
-    {dialog.type === 'pick-quote' && <LeadPicker title="Add a quote to which lead?" leads={openLeads} empty="No leads to quote. Add the lead first from All leads." onClose={close} onPick={lead => setDialog({type: 'quote', lead})} />}
+    {dialog.type === 'pick-quote' && <LeadPicker title="Add a quote to which lead?" leads={openLeads} empty="No leads to quote. Add the lead first from All leads." onClose={close} onPick={lead => setDialog({type: 'doc', kind: 'quote', lead})} />}
     {dialog.type === 'pick-book' && <LeadPicker title="Which lead was booked?" leads={openLeads} empty="No open leads to book." onClose={close} onPick={lead => setDialog({type: 'book', lead})} />}
   </>;
 
   const extra = page === 'quotes' && canQuote ? <button className="button secondary" onClick={() => setDialog({type: 'pick-quote'})}><Plus size={16} />Add a quote</button>
-    : page === 'bookings' && canBook ? <button className="button secondary" onClick={() => setDialog({type: 'pick-book'})}><CalendarCheck size={16} />Book a lead</button> : null;
+    : page === 'bookings' && canBook ? <button className="button secondary" onClick={() => setDialog({type: 'pick-book'})}><CalendarCheck size={16} />Book a lead</button>
+    : page === 'invoices' && (canQuote || has(user, 'finance.edit')) ? <button className="button" onClick={() => setDialog({type: 'pick-invoice'})}><Plus size={16} />Create invoice</button> : null;
   const heading = <div className="page-heading"><div><span className="eyebrow">{eyebrow}</span><h1>{title}</h1><p>{copy}</p></div>
-    <div className="page-actions">{['leads', 'pipeline', 'quotes', 'bookings', 'lead-reports'].includes(page) && <RangeSelect range={range} setRange={setRange} custom={page === 'pipeline'} />}
+    <div className="page-actions">{['leads', 'pipeline', 'quotes', 'bookings', 'lead-reports', 'invoices'].includes(page) && <RangeSelect range={range} setRange={setRange} custom={page === 'pipeline'} />}
       {page === 'pipeline' && range === 'custom' && <div className="date-span"><label><span>From</span><input type="date" value={from} max={to || undefined} onChange={e => setFrom(e.target.value)} /></label><label><span>To</span><input type="date" value={to} min={from || undefined} onChange={e => setTo(e.target.value)} /></label></div>}{extra}{page === 'leads' && has(user, 'enquiries.create') && <Link className="button" href="/enquiries/?open=new">Add lead</Link>}</div></div>;
   const toolbar = <div className="op-toolbar"><label className="op-search"><Search size={18} /><input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search name, phone, postcode or service…" aria-label="Search leads" /></label>
     <label className="op-filter"><Inbox size={16} /><select aria-label="Lead source" value={source} onChange={e => setSource(e.target.value)}>{['All', ...sources].map(s => <option key={s} value={s}>{s === 'All' ? 'All sources' : s}</option>)}</select></label></div>;
@@ -267,14 +285,19 @@ export default function LeadsHub({page, state, user, refresh}) {
             {pager.items.map(r => <tr key={r.id}>
               <td><Link className="text-link" href={openHref(r)}>{r.name || r.customer}</Link><small>{r.ref} · {r.source || 'Other'}</small></td>
               <td><strong>{r.service || 'Service to confirm'}</strong><small>{[r.area, r.postcode].filter(Boolean).join(' ')}</small>{r.quoteNotes && <small>{r.quoteNotes}</small>}</td>
-              {seeQuotes && <td>{finance(r).quote ? <strong>{gbp(finance(r).quote)}</strong> : <span className="muted">Amount not entered</span>}</td>}
+              {seeQuotes && <td>{finance(r).quote ? <strong>{gbp(finance(r).quote)}</strong> : <span className="muted">Amount not entered</span>}{r.quoteDoc && <small>{r.quoteDoc.number} · {r.quoteDoc.status}</small>}</td>}
               <td>{shortDate(quoteDate(r)) || '—'}</td>
               <td><StageTag status={leadStatus(r)} />{isLost(r) && <small>{r.lostReason || 'Reason not recorded'}</small>}{isBooked(r) && <small>{r.collection === 'jobs' ? 'Job created' : 'Job to create'}</small>}</td>
-              <td><div className="op-row-actions">{openStages.includes(leadStatus(r)) && r.collection !== 'jobs' && canEdit ? <>
-                {canBook && <button className="button secondary" disabled={busy} onClick={() => setDialog({type: 'book', lead: r})}>Won – book</button>}
-                <button className="text-link" disabled={busy} onClick={() => patch(r, {followupDate: addDays(today, 2), leadStatus: 'Follow-up'}, 'Follow-up set for ' + shortDate(addDays(today, 2)) + '.')}>Chase in 2 days</button>
-                <button className="text-link danger" disabled={busy} onClick={() => setDialog({type: 'lost', lead: r, stage: 'Lost'})}><XCircle size={14} />Lost</button>
-              </> : <Link className="text-link" href={openHref(r)}>Open</Link>}</div></td>
+              <td className="cell-action"><RowMenu label={r.name || 'quote'} items={[
+                r.quoteDoc && {label: 'Preview & send quote', icon: 'Send', onClick: () => setDialog({type: 'preview', kind: 'quote', lead: r})},
+                canQuote && r.collection !== 'jobs' && {label: r.quoteDoc ? 'Edit quote' : 'Prepare quote', icon: 'FileText', onClick: () => setDialog({type: 'doc', kind: 'quote', lead: r})},
+                ...(openStages.includes(leadStatus(r)) && r.collection !== 'jobs' && canEdit ? [
+                  canBook && {label: 'Won – book', icon: 'CalendarCheck', disabled: busy, onClick: () => setDialog({type: 'book', lead: r})},
+                  {label: 'Chase in 2 days', icon: 'AlarmClock', disabled: busy, onClick: () => patch(r, {followupDate: addDays(today, 2), leadStatus: 'Follow-up'}, 'Follow-up set for ' + shortDate(addDays(today, 2)) + '.')},
+                  {label: 'Mark as lost', icon: 'XCircle', danger: true, disabled: busy, onClick: () => setDialog({type: 'lost', lead: r, stage: 'Lost'})},
+                ] : []),
+                {label: r.collection === 'jobs' ? 'Open job' : 'Open lead', icon: 'SquareArrowOutUpRight', href: openHref(r)},
+              ]} /></td>
             </tr>)}
           </tbody></table></div><Pagination pager={pager} label="quotes" />{!rows.length && <div className="op-empty"><FileText size={28} /><h3>No quotes here.</h3><p>Record each quote you send with Add a quote, or from the lead. Fresh leads do not need one.</p></div>}</section>
         </div>
@@ -303,12 +326,15 @@ export default function LeadsHub({page, state, user, refresh}) {
           <LeadLine r={r}><StageTag status={leadStatus(r)} />{r.collection === 'jobs' && <span className="op-tag">Job · {r.status}</span>}</LeadLine>
           <div className="followup-when">{r.followupDate ? shortDate(r.followupDate) : 'No date'}{r.phone && <small>{r.phone}</small>}</div>
           <div className="followup-actions"><ContactButtons r={r} />
-            {canEdit && <>{[1, 3, 7].map(d => <button key={d} className="chip-button" disabled={busy} onClick={() => patch(r, {followupDate: addDays(today, d)}, `Follow-up moved to ${shortDate(addDays(today, d))}.`)}>+{d}d</button>)}
-              {r.followupDate && <button className="chip-button done" disabled={busy} onClick={() => patch(r, {followupDate: '', ...(r.collection !== 'jobs' && leadStatus(r) === 'New' ? {leadStatus: 'Contacted'} : {})}, 'Follow-up done.')}><CheckCircle2 size={14} />Done</button>}</>}
+            {canEdit && <>{r.followupDate && <button className="chip-button done" disabled={busy} onClick={() => r.collection === 'jobs' ? patch(r, {followupDate: ''}, 'Follow-up done.') : setDialog({type: 'done', lead: r})}><CheckCircle2 size={14} />Done</button>}
+              <RowMenu label={r.name || 'lead'} items={[...[1, 3, 7].map(d => ({label: `${r.followupDate ? 'Move' : 'Set'} to ${shortDate(addDays(today, d))} (+${d}d)`, icon: 'AlarmClock', disabled: busy, onClick: () => patch(r, {followupDate: addDays(today, d)}, `Follow-up moved to ${shortDate(addDays(today, d))}.`)})),
+                r.collection !== 'jobs' && canQuote && {label: r.quoteDoc ? 'Edit quote' : 'Prepare quote', icon: 'FileText', onClick: () => setDialog({type: 'doc', kind: 'quote', lead: r})},
+                {label: r.collection === 'jobs' ? 'Open job' : 'Open lead', icon: 'SquareArrowOutUpRight', href: openHref(r)}]} /></>}
           </div>
         </div>)}</div>
       </section>)}
       {!Object.values(b).some(l => l.length) && <div className="op-empty panel"><CheckCircle2 size={28} /><h3>No follow-ups.</h3><p>Set a follow-up date on a lead and it shows here.</p></div>}
+      {modal}
     </>;
   }
 
@@ -330,10 +356,51 @@ export default function LeadsHub({page, state, user, refresh}) {
           <td><strong>{r.service || r.title || 'Service to confirm'}</strong><small>{r.date ? shortDate(r.date) + (r.time ? ' · ' + r.time : '') : r.preferredDate ? 'Planned ' + shortDate(r.preferredDate) : 'Date to confirm'}</small><small>{[r.area, r.postcode].filter(Boolean).join(' ')}</small></td>
           {seeQuotes && <td>{finance(r).quote ? <strong>{gbp(finance(r).quote)}</strong> : <span className="muted">Not entered</span>}</td>}
           <td>{r.collection === 'jobs' ? <><span className="op-tag">{r.status}</span><small>{assignee(r) || 'Not assigned'}{r.assignmentStatus ? ' · ' + r.assignmentStatus : ''}</small></> : <span className="op-tag overdue">Job not created</span>}</td>
-          <td>{r.collection === 'jobs' ? <Link className="button secondary" href={openHref(r)}>Open job</Link> : canBook ? <button className="button" disabled={busy} onClick={() => setDialog({type: 'book', lead: r})}>Create job</button> : <Link className="text-link" href={openHref(r)}>Open</Link>}</td>
+          <td className="cell-action"><RowMenu label={r.name || 'booking'} items={[
+            r.collection === 'jobs' ? {label: 'Open job', icon: 'SquareArrowOutUpRight', href: openHref(r)} : canBook && {label: 'Create job', icon: 'BriefcaseBusiness', disabled: busy, onClick: () => setDialog({type: 'book', lead: r})},
+            (canQuote || has(user, 'finance.edit')) && {label: r.invoiceDoc ? 'Edit invoice' : r.quoteDoc ? 'Convert quote to invoice' : 'Create invoice', icon: 'ReceiptText', onClick: () => setDialog({type: 'doc', kind: 'invoice', lead: r})},
+            r.invoiceDoc && {label: 'Preview & send invoice', icon: 'Send', onClick: () => setDialog({type: 'preview', kind: 'invoice', lead: r})},
+            r.quoteDoc && {label: 'Preview quote', icon: 'FileText', onClick: () => setDialog({type: 'preview', kind: 'quote', lead: r})},
+            r.collection !== 'jobs' && {label: 'Open lead', icon: 'SquareArrowOutUpRight', href: openHref(r)},
+          ]} /></td>
         </tr>)}
       </tbody></table></div><Pagination pager={pager} label="bookings" />{!rows.length && <div className="op-empty"><CheckCircle2 size={28} /><h3>No bookings here.</h3><p>Use Book a lead, or drag a lead to Booked on the Pipeline.</p></div>}</section>
       <p className="notice">Payments, costs, delivery and the customer review are recorded on each job.</p>
+      {modal}
+    </>;
+  }
+
+  /* ---------- Invoices ---------- */
+  if (page === 'invoices') {
+    const total = r => docTotals(r.invoiceDoc).total, paidOf = r => Math.min(Number(r.amountPaidPence) || 0, total(r));
+    const status = r => { const s = r.invoiceDoc.status; if (['Draft', 'Cancelled', 'Paid'].includes(s)) return s; if (total(r) && paidOf(r) >= total(r)) return 'Paid'; if (r.invoiceDoc.dueDate && r.invoiceDoc.dueDate < today) return 'Overdue'; return paidOf(r) ? 'Part paid' : 'Sent'; };
+    const due = r => status(r) === 'Paid' || status(r) === 'Cancelled' ? 0 : total(r) - paidOf(r);
+    const all = withinRange(leads.filter(r => r.invoiceDoc), range, r => r.invoiceDoc.issuedAt || bookingDate(r));
+    const live = all.filter(r => !['Draft', 'Cancelled'].includes(status(r)));
+    const groups = {all, unpaid: all.filter(r => ['Sent', 'Part paid', 'Overdue'].includes(status(r))), overdue: all.filter(r => status(r) === 'Overdue'), paid: all.filter(r => status(r) === 'Paid'), draft: all.filter(r => status(r) === 'Draft')};
+    const view = groups[tab] ? tab : 'all';
+    const rows = groups[view].filter(matches).sort((a, b) => String(b.invoiceDoc.number).localeCompare(String(a.invoiceDoc.number)));
+    const pager = usePaginationSafe(rows, view + range + source + query);
+    const tone = {Paid: 'booked', Overdue: 'lost', 'Part paid': 'follow', Sent: 'quote', Draft: 'new', Cancelled: 'lost'};
+    return <>{heading}
+      <div className="op-mini-stats"><div><span>Invoiced</span><strong>{gbp(live.reduce((a, r) => a + total(r), 0))}</strong><small>{live.length} invoice{live.length === 1 ? '' : 's'}</small></div><div><span>Paid</span><strong>{gbp(live.reduce((a, r) => a + (status(r) === 'Paid' ? total(r) : paidOf(r)), 0))}</strong></div><div><span>Outstanding</span><strong>{gbp(live.reduce((a, r) => a + due(r), 0))}</strong><small>{groups.unpaid.length} unpaid</small></div><div><span>Overdue</span><strong>{groups.overdue.length}</strong><small>{gbp(groups.overdue.reduce((a, r) => a + due(r), 0))}</small></div></div>
+      <div className="op-tabs">{[['all', 'All invoices'], ['unpaid', 'Unpaid'], ['overdue', 'Overdue'], ['paid', 'Paid'], ['draft', 'Drafts']].map(([k, l]) => <button key={k} className={view === k ? 'selected' : ''} aria-pressed={view === k} onClick={() => setTab(k)}>{l}<span>{groups[k].length}</span></button>)}</div>
+      {toolbar}
+      <section className="panel op-table"><div className="table-scroll"><table><thead><tr><th>Invoice</th><th>Customer</th><th>Issued / due</th><th>Amount</th><th>Status</th><th /></tr></thead><tbody>
+        {pager.items.map(r => <tr key={r.id}>
+          <td><button className="text-link strong" onClick={() => setDialog({type: 'preview', kind: 'invoice', lead: r})}>{r.invoiceDoc.number}</button>{r.invoiceDoc.fromQuote && <small>From {r.invoiceDoc.fromQuote}</small>}</td>
+          <td><Link className="text-link" href={openHref(r)}>{r.invoiceDoc.customer?.name || r.name}</Link><small>{r.service || r.title}</small></td>
+          <td>{shortDate(r.invoiceDoc.issuedAt) || '—'}<small>{r.invoiceDoc.dueDate ? 'Due ' + shortDate(r.invoiceDoc.dueDate) : 'No due date'}</small></td>
+          <td><strong>{gbp(total(r))}</strong>{paidOf(r) > 0 && status(r) !== 'Paid' && <small>{gbp(due(r))} left</small>}</td>
+          <td><span className={`lead-stage stage-${tone[status(r)] || 'new'}`}>{status(r)}</span></td>
+          <td className="cell-action"><RowMenu label={r.invoiceDoc.number} items={[
+            {label: 'Preview & send', icon: 'Send', onClick: () => setDialog({type: 'preview', kind: 'invoice', lead: r})},
+            (canQuote || has(user, 'finance.edit')) && {label: 'Edit invoice', icon: 'Pencil', onClick: () => setDialog({type: 'doc', kind: 'invoice', lead: r})},
+            {label: r.collection === 'jobs' ? 'Open job (payments)' : 'Open lead', icon: 'SquareArrowOutUpRight', href: openHref(r)},
+          ]} /></td>
+        </tr>)}
+      </tbody></table></div><Pagination pager={pager} label="invoices" />{!rows.length && <div className="op-empty"><FileText size={28} /><h3>No invoices here.</h3><p>Create one from a booking, or with Create invoice. A booking's quote is copied in, so you only add any extra discount or charge.</p></div>}</section>
+      <p className="notice">Payments recorded on the job count towards each invoice. Mark an invoice Paid by hand if it was settled another way.</p>
       {modal}
     </>;
   }
@@ -373,3 +440,23 @@ export default function LeadsHub({page, state, user, refresh}) {
 
 // Hooks must run in the same order every render; each page above calls this at most once (LeadsHub is keyed by page).
 function usePaginationSafe(rows, key) { return usePagination(rows, {pageSize: 15, resetKey: key}); }
+
+/** "Follow-up done": choose where the lead goes next. */
+function DoneDialog({lead, busy, canQuote, canBook, onChoose, onClose}) {
+  const [date, setDate] = useState(addDays(ukToday(), 3)), current = leadStatus(lead);
+  const options = [
+    ['keep', 'Keep as ' + current, 'Only clear this follow-up date.', current],
+    current !== 'Contacted' && ['Contacted', 'Contacted', 'You spoke to them. No quote yet.', 'Contacted'],
+    canQuote && ['Quote Sent', lead.quoteDoc ? 'Edit or resend the quote' : 'Send a quote', 'Opens the quote builder.', 'Quote Sent'],
+    ['Follow-up', 'Follow up again', 'Choose the next date below.', 'Follow-up'],
+    canBook && ['Booked', 'Booked', 'They said yes. Book it and create the job.', 'Booked'],
+    ['Lost', 'Lost', 'Record the reason.', 'Lost'],
+    ['Not Interested', 'Not interested', 'Record the reason.', 'Not Interested'],
+  ].filter(Boolean);
+  return <Dialog title={`Follow-up done: ${lead.name || 'lead'}`} eyebrow="MOVE TO WHICH STAGE?" wide={false} onClose={onClose}>
+    <div className="done-options">{options.map(([key, label, help, stage]) => <div key={key} className="done-option">
+      <button type="button" disabled={busy} onClick={() => onChoose(key, date)}><StageTag status={stage} /><span><strong>{label}</strong><small>{help}</small></span><ArrowRight size={16} /></button>
+      {key === 'Follow-up' && <label className="done-date"><span>Next follow-up</span><input type="date" value={date} min={ukToday()} onChange={e => setDate(e.target.value)} /></label>}
+    </div>)}</div>
+  </Dialog>;
+}

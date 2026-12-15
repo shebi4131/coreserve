@@ -1,0 +1,299 @@
+'use client';
+// Quotes and invoices: a builder with a live preview, and a preview with PDF, image, WhatsApp, email and copy.
+// The printed layout follows the company's existing invoice (logo, address, item table, balance, payment details).
+import {useEffect, useMemo, useRef, useState} from 'react';
+import {createPortal} from 'react-dom';
+import {Check, Copy, Send, FileText, Image as ImageIcon, Mail, MessageCircle, Minus, Pencil, Plus, Printer, Share2, Trash2, X} from 'lucide-react';
+import {api} from '../lib/api';
+import {has} from '../lib/permissions.mjs';
+import {ukToday} from '../lib/operations.mjs';
+import {company, docText, docTotals, invoiceStatuses, lines, longDate, money, quoteStatuses} from '../lib/documents.mjs';
+import {useToast} from './Toaster';
+
+const LOGO = '/brand/coreserve-logo-doc.png';
+const PAYMENT_KEY = '__invoice_payment';
+const uid = () => (globalThis.crypto?.randomUUID?.() || String(Math.random()).slice(2));
+const plus = (s, n) => { const d = new Date(s + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const esc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const num = v => String(v ?? '').replace(/[^\d.]/g, '');
+const shortMoney = p => ((Number(p) || 0) / 100).toFixed(2);
+export const STANDARD_INCLUDED = ['Deep cleaning of kitchen, cupboards and worktops (inside and out)', 'Hob and extractor hood cleaning', 'Bathroom deep clean and sanitisation', 'Toilet limescale removal and shower tray cleaning', 'Bath/shower, sink, taps and mirrors cleaned', 'Bedrooms fully cleaned, wardrobes and drawers inside and out', 'Dusting and wiping all surfaces', 'Doors, handles, skirting boards and frames', 'Internal windows, glass and window sills', 'Cobwebs removed', 'Carpets vacuumed and hard floors mopped', 'Radiators, light fittings, switches and sockets wiped', 'All cleaning products, equipment and travel included'].join('\n');
+
+/** Next number in a series, e.g. INV-00110. Invoices carry on from the company's existing numbering. */
+export function nextNumber(kind, state) {
+  const prefix = kind === 'invoice' ? 'INV-' : 'QUO-', key = kind === 'invoice' ? 'invoiceDoc' : 'quoteDoc';
+  const used = [...(state.enquiries || []), ...(state.jobs || [])].map(r => r[key]?.number || '').map(n => n.startsWith(prefix) ? parseInt(n.slice(prefix.length), 10) : 0).filter(Number.isFinite);
+  const next = Math.max(kind === 'invoice' ? 109 : 0, ...used) + 1;
+  return prefix + String(next).padStart(5, '0');
+}
+const customerOf = r => ({name: r.name || r.customer || '', phone: r.phone || '', email: r.email || '', address: [r.address, r.postcode].filter(Boolean).join('\n')});
+function catalogueItems(record, state) {
+  const wanted = String(record.service || '').split(',').map(s => s.trim()).filter(Boolean);
+  const services = (state.services || []).filter(s => s.active !== false);
+  const key = v => String(v || '').toLowerCase().replace(/cleaning|clean|&|-|\//g, ' ').replace(/[^a-z]+/g, ' ').trim();
+  const match = w => services.find(x => key(x.name) === key(w)) || services.find(x => key(x.name) && key(w) && (key(w).includes(key(x.name)) || key(x.name).includes(key(w))));
+  const items = wanted.map(w => { const s = match(w); return {id: uid(), name: s?.name || w, details: '', qty: '1', unit: s?.startingPricePence ? shortMoney(s.startingPricePence) : ''}; });
+  if (items.length === 1 && !items[0].unit && record.quotePence) items[0].unit = shortMoney(record.quotePence);
+  return items.length ? items : [{id: uid(), name: 'Cleaning service', details: '', qty: '1', unit: record.quotePence ? shortMoney(record.quotePence) : ''}];
+}
+const toForm = doc => ({...doc, items: (doc.items || []).map(i => ({...i, qty: String(i.qty ?? 1), unit: shortMoney(i.unitPence)})), adjustments: (doc.adjustments || []).map(a => ({...a, value: a.mode === 'amount' ? shortMoney(a.value) : String(a.value)})), vat: {on: !!doc.vat?.on, rate: String(doc.vat?.rate ?? 20)}});
+function fromForm(f) {
+  return {...f, items: f.items.filter(i => i.name.trim()).map(i => ({id: i.id, name: i.name.trim(), details: (i.details || '').trim(), qty: Number(i.qty) || 0, unitPence: Math.round((Number(i.unit) || 0) * 100)})),
+    adjustments: f.adjustments.map(a => ({...a, value: a.mode === 'amount' ? Math.round((Number(a.value) || 0) * 100) : Number(a.value) || 0})), vat: {on: !!f.vat.on, rate: Number(f.vat.rate) || 0}};
+}
+const paymentDefault = state => (state.templates || []).find(t => t.key === PAYMENT_KEY);
+
+/** Starting point for a new quote or invoice. An invoice copies the lead's quote when there is one. */
+export function draftDoc(kind, record, state) {
+  const today = ukToday();
+  if (kind === 'quote') return record.quoteDoc ? toForm(record.quoteDoc) : {
+    number: nextNumber('quote', state), status: 'Draft', issuedAt: today, validUntil: plus(today, 14), title: record.service ? record.service.split(',')[0].trim() : '',
+    customer: customerOf(record), items: catalogueItems(record, state), adjustments: [], vat: {on: false, rate: '20'},
+    intro: 'Thanks for the details! Here is your quote.', included: '', extras: '', notes: '', terms: 'All cleaning products, equipment and travel included. No hidden charges.', payment: '',
+  };
+  if (record.invoiceDoc) return toForm(record.invoiceDoc);
+  const base = record.quoteDoc ? toForm(record.quoteDoc) : {items: catalogueItems(record, state), adjustments: [], vat: {on: false, rate: '20'}, title: record.service || ''};
+  return {...base, number: nextNumber('invoice', state), status: 'Draft', issuedAt: today, dueDate: plus(today, 14), validUntil: '', customer: customerOf(record),
+    fromQuote: record.quoteDoc?.number || '', intro: 'Thank you for choosing Coreserve. Here is your invoice.', included: '', extras: '', notes: 'Thank you for your business.', terms: '', payment: paymentDefault(state)?.body || ''};
+}
+
+/** The printable page, as an HTML string with inline styles (used for the preview, PDF and image). */
+export function docHtml(kind, doc, {logo = LOGO, paidPence = 0} = {}) {
+  const t = docTotals(doc), isQuote = kind === 'quote', paid = isQuote ? 0 : Math.min(paidPence, t.total);
+  const row = (k, v, strong) => `<tr><td style="padding:9px 0;border-bottom:1px solid #e5e7eb;color:${strong ? '#111' : '#444'};${strong ? 'font-size:17px;' : ''}">${esc(k)}</td><td style="padding:9px 0;border-bottom:1px solid #e5e7eb;text-align:right;${strong ? 'font-size:17px;font-weight:600;' : ''}">${esc(v)}</td></tr>`;
+  const due = isQuote ? (doc.validUntil ? ['Valid until', longDate(doc.validUntil)] : null) : (doc.dueDate ? ['Due date', `${longDate(doc.dueDate)}`] : null);
+  const meta = [row(isQuote ? 'Quote number' : 'Invoice number', doc.number || '—', true), row(isQuote ? 'Quote date' : 'Invoice date', longDate(doc.issuedAt) || '—'), due && row(...due), doc.fromQuote && !isQuote && row('Quote reference', doc.fromQuote)].filter(Boolean).join('');
+  const items = t.items.map(i => `<tr><td style="padding:12px 8px;border-bottom:1px solid #e5e7eb;vertical-align:top">${esc(i.name)}${i.details ? `<div style="color:#9ca3af;font-size:12px;margin-top:3px;white-space:pre-line">${esc(i.details)}</div>` : ''}</td><td style="padding:12px 8px;border-bottom:1px solid #e5e7eb;text-align:center;vertical-align:top">${esc(i.qty)}</td><td style="padding:12px 8px;border-bottom:1px solid #e5e7eb;text-align:right;vertical-align:top">${shortMoney(i.unitPence)}</td><td style="padding:12px 8px;border-bottom:1px solid #e5e7eb;text-align:right;vertical-align:top">${shortMoney(i.totalPence)}</td></tr>`).join('');
+  const sums = [];
+  if (t.adjustments.length || t.vat || paid) sums.push(row('Subtotal', money(t.subtotal)));
+  for (const a of t.adjustments) sums.push(row(`${a.label || (a.kind === 'discount' ? 'Discount' : 'Charge')}${a.mode === 'percent' ? ` (${a.value}%)` : ''}`, (a.kind === 'discount' ? '−' : '+') + money(Math.abs(a.amountPence))));
+  if (t.vat) sums.push(row(`VAT (${doc.vat.rate}%)`, money(t.vat)));
+  if (paid) { sums.push(row('Total', money(t.total))); sums.push(row('Paid', '−' + money(paid))); }
+  sums.push(`<tr><td style="padding:12px 0;font-size:19px;font-weight:600">${isQuote ? 'Total' : 'Balance due'}</td><td style="padding:12px 0;text-align:right;font-size:21px;font-weight:700">${money(t.total - paid)}</td></tr>`);
+  const included = lines(doc.included);
+  const pay = lines(doc.payment).map(l => { const i = l.indexOf(':'); return i > 0 ? [l.slice(0, i).trim(), l.slice(i + 1).trim()] : ['', l]; });
+  const stamp = !isQuote && doc.status === 'Paid' ? '<div style="position:absolute;top:250px;right:70px;transform:rotate(-12deg);border:4px solid #16a34a;color:#16a34a;font-size:34px;font-weight:800;letter-spacing:4px;padding:6px 18px;border-radius:10px;opacity:.85">PAID</div>' : '';
+  return `<div style="position:relative;width:794px;min-height:1123px;box-sizing:border-box;padding:46px 54px 40px;background:#fff;color:#1f2328;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.45;display:flex;flex-direction:column">${stamp}
+<div style="display:flex;justify-content:space-between;align-items:flex-start;padding-bottom:28px;border-bottom:1px solid #e5e7eb"><img src="${esc(logo)}" alt="Coreserve" style="width:190px;height:auto;display:block"/><div style="width:330px"><div style="font-size:17px;font-weight:600;margin-bottom:8px">${esc(company.legalName)}</div>${company.address.split(', ').map(esc).join('<br/>')}<br/>United Kingdom<div style="margin-top:8px;color:#555">${esc(company.phone)} · ${esc(company.email)}</div></div></div>
+<div style="font-size:44px;font-weight:700;margin:34px 0 26px;letter-spacing:-.5px">${isQuote ? 'Quote' : 'Invoice'}</div>
+<div style="display:flex;justify-content:space-between;gap:30px"><div style="flex:1"><div style="font-size:15px;font-weight:600;margin-bottom:6px">${esc(doc.customer?.name)}</div><div style="white-space:pre-line">${esc(doc.customer?.address)}</div>${[doc.customer?.phone, doc.customer?.email].filter(Boolean).map(v => `<div style="color:#555">${esc(v)}</div>`).join('')}</div><table style="width:330px;border-collapse:collapse">${meta}</table></div>
+${doc.title ? `<div style="margin:26px 0 0;font-size:15px;font-weight:600">${esc(doc.title)}</div>` : '<div style="height:8px"></div>'}
+<table style="width:100%;border-collapse:collapse;margin-top:14px"><thead><tr style="background:#e9eaec"><th style="text-align:left;padding:9px 8px;font-weight:600;border-radius:6px 0 0 6px">Item</th><th style="width:60px;padding:9px 8px;font-weight:600">Qty</th><th style="width:100px;text-align:right;padding:9px 8px;font-weight:600">Unit (£)</th><th style="width:100px;text-align:right;padding:9px 8px;font-weight:600;border-radius:0 6px 6px 0">Total (£)</th></tr></thead><tbody>${items}</tbody></table>
+<div style="display:flex;justify-content:flex-end"><table style="width:330px;border-collapse:collapse;margin-top:6px">${sums.join('')}</table></div>
+${included.length ? `<div style="margin-top:22px"><div style="font-size:14px;font-weight:600;margin-bottom:8px">What's included</div><div style="columns:2;column-gap:26px">${included.map(l => `<div style="break-inside:avoid;padding:2px 0 2px 18px;position:relative"><span style="position:absolute;left:0;color:#16a34a;font-weight:700">✓</span>${esc(l)}</div>`).join('')}</div></div>` : ''}
+${doc.extras ? `<div style="margin-top:16px"><span style="font-weight:600">Optional extras: </span>${esc(doc.extras)}</div>` : ''}
+${doc.notes ? `<div style="margin-top:16px;white-space:pre-line">${esc(doc.notes)}</div>` : ''}
+${doc.terms ? `<div style="margin-top:12px;color:#6b7280;font-size:12px;white-space:pre-line">${esc(doc.terms)}</div>` : ''}
+<div style="flex:1;min-height:30px"></div>
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:30px">${!isQuote && pay.length ? `<div style="width:300px"><div style="font-size:15px;font-weight:600;margin-bottom:6px">Payment Details</div><table style="width:100%;border-collapse:collapse">${[['Reference', doc.number], ...pay].map(([k, v]) => `<tr><td style="padding:8px 0;border-top:1px solid #e5e7eb;color:#444">${esc(k)}</td><td style="padding:8px 0;border-top:1px solid #e5e7eb;text-align:right">${esc(v)}</td></tr>`).join('')}</table></div>` : '<div></div>'}
+<div style="width:330px;border:1px solid #e5e7eb;border-radius:10px;padding:16px 18px;text-align:center"><div style="font-weight:600;font-size:14px">${isQuote ? 'Ready to book? Just reply to confirm.' : 'Thank you for choosing Coreserve'}</div><div style="color:#555;margin-top:6px">📞 ${esc(company.phone)} · ${esc(company.web)}</div></div></div>
+</div>`;
+}
+
+async function asDataUrl(src) {
+  const blob = await (await fetch(src)).blob();
+  return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(blob); });
+}
+/** Render the page to a PNG blob (twice the size, for sharp text). */
+async function toPng(kind, doc, paidPence) {
+  const html = docHtml(kind, doc, {logo: await asDataUrl(LOGO), paidPence});
+  const probe = document.createElement('div'); probe.style.cssText = 'position:fixed;left:-10000px;top:0'; probe.innerHTML = html; document.body.append(probe);
+  const height = Math.max(1123, probe.firstElementChild.scrollHeight); probe.remove();
+  const xhtml = new XMLSerializer().serializeToString(Object.assign(document.createElement('div'), {innerHTML: html}).firstElementChild);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="794" height="${height}"><foreignObject width="100%" height="100%">${xhtml}</foreignObject></svg>`;
+  const img = new Image(); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); await img.decode();
+  const canvas = Object.assign(document.createElement('canvas'), {width: 794 * 2, height: height * 2}), ctx = canvas.getContext('2d');
+  ctx.scale(2, 2); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 794, height); ctx.drawImage(img, 0, 0);
+  return new Promise(ok => canvas.toBlob(ok, 'image/png'));
+}
+function printPdf(kind, doc, paidPence) {
+  const frame = Object.assign(document.createElement('iframe'), {title: 'Print'}); frame.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0';
+  document.body.append(frame);
+  const w = frame.contentWindow;
+  w.document.open();
+  w.document.write(`<!doctype html><html><head><title>${esc(doc.number || kind)} – ${esc(doc.customer?.name || '')}</title><style>@page{size:A4;margin:0}html,body{margin:0}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}</style></head><body>${docHtml(kind, doc, {logo: location.origin + LOGO, paidPence})}</body></html>`);
+  w.document.close();
+  const go = () => { w.focus(); w.print(); setTimeout(() => frame.remove(), 60000); };
+  const img = w.document.querySelector('img'); if (img && !img.complete) img.onload = img.onerror = go; else setTimeout(go, 150);
+}
+const waPhone = p => { let d = String(p || '').replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2); if (d.startsWith('0')) d = '44' + d.slice(1); return d; };
+export const whatsappLink = (phone, text) => `https://wa.me/${waPhone(phone)}?text=${encodeURIComponent(text)}`;
+const download = (blob, name) => { const a = Object.assign(document.createElement('a'), {href: URL.createObjectURL(blob), download: name}); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
+
+function Shell({title, eyebrow, onClose, children, className = ''}) {
+  useEffect(() => { const k = e => { if (e.key === 'Escape') onClose(); }; document.addEventListener('keydown', k); const o = document.body.style.overflow; document.body.style.overflow = 'hidden'; return () => { document.removeEventListener('keydown', k); document.body.style.overflow = o; }; }, [onClose]);
+  return createPortal(<div className="doc-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
+    <section className={'doc-shell ' + className} role="dialog" aria-modal="true" aria-label={title}>
+      <header className="doc-shell-head"><div><span className="eyebrow">{eyebrow}</span><h2>{title}</h2></div><button type="button" className="icon-button" onClick={onClose} aria-label="Close"><X size={20} /></button></header>
+      {children}
+    </section>
+  </div>, document.body);
+}
+
+/** Scaled live page. */
+function Paper({kind, doc, paidPence, scale: maxScale = 0.62}) {
+  const ref = useRef(null), box = useRef(null), [h, setH] = useState(1123), [scale, setScale] = useState(maxScale);
+  useEffect(() => {
+    const parent = box.current?.parentElement; if (!parent) return;
+    const fit = () => { const cs = getComputedStyle(parent); const w = parent.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 4; setScale(Math.max(0.3, Math.min(maxScale, w / 794))); };
+    fit(); const ro = new ResizeObserver(fit); ro.observe(parent); return () => ro.disconnect();
+  }, [maxScale]);
+  const html = useMemo(() => docHtml(kind, doc, {paidPence}), [kind, doc, paidPence]);
+  useEffect(() => { setH(Math.max(1123, ref.current?.firstElementChild?.scrollHeight || 1123)); }, [html]);
+  return <div className="doc-paper-wrap" ref={box} style={{width: 794 * scale, height: h * scale}}><div className="doc-paper" style={{transform: `scale(${scale})`}} ref={ref} dangerouslySetInnerHTML={{__html: html}} /></div>;
+}
+
+/** Share and export a saved (or just edited) document. */
+export function ShareBar({kind, doc, record, paidPence = 0, compact = false}) {
+  const notify = useToast(), [busy, setBusy] = useState('');
+  const text = docText(kind, doc), name = `${doc.number || kind}-${(doc.customer?.name || 'customer').replace(/[^\w]+/g, '-')}`;
+  const phone = doc.customer?.phone || record?.phone, email = doc.customer?.email || record?.email;
+  async function image(share) {
+    setBusy('image');
+    try {
+      const blob = await toPng(kind, doc, paidPence), file = new File([blob], name + '.png', {type: 'image/png'});
+      if (share && navigator.canShare?.({files: [file]})) await navigator.share({files: [file], title: doc.number, text: `${kind === 'quote' ? 'Quote' : 'Invoice'} ${doc.number}`});
+      else download(blob, name + '.png');
+    } catch (e) { if (e?.name !== 'AbortError') notify('Could not create the image: ' + (e.message || e), 'error'); }
+    finally { setBusy(''); }
+  }
+  async function copy() { try { await navigator.clipboard.writeText(text); notify('Message copied. Paste it into WhatsApp, SMS or email.'); } catch { notify('Copy failed. Select the text and copy it.', 'error'); } }
+  const subject = `${kind === 'quote' ? 'Your cleaning quote' : 'Invoice'} ${doc.number} – ${company.name}`;
+  return <div className={'doc-share' + (compact ? ' compact' : '')}>
+    <button type="button" className="button secondary" onClick={() => printPdf(kind, doc, paidPence)}><Printer size={16} />PDF / print</button>
+    <button type="button" className="button secondary" disabled={!!busy} onClick={() => image(false)}><ImageIcon size={16} />{busy ? 'Creating…' : 'Image'}</button>
+    {typeof navigator !== 'undefined' && navigator.canShare && <button type="button" className="button secondary" disabled={!!busy} onClick={() => image(true)}><Share2 size={16} />Share image</button>}
+    <a className="button secondary wa" href={whatsappLink(phone, text)} target="_blank" rel="noreferrer" aria-disabled={!phone} onClick={e => { if (!phone) { e.preventDefault(); notify('Add the customer phone number first.', 'error'); } }}><MessageCircle size={16} />WhatsApp</a>
+    <a className="button secondary" href={`mailto:${encodeURIComponent(email || '')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text + '\n\n(The PDF is attached.)')}`}><Mail size={16} />Email</a>
+    <button type="button" className="button secondary" onClick={copy}><Copy size={16} />Copy text</button>
+  </div>;
+}
+
+/** Read-only view of a saved quote or invoice with all export options. */
+export function DocumentPreview({kind, record, onClose, onEdit}) {
+  const doc = kind === 'quote' ? record.quoteDoc : record.invoiceDoc;
+  if (!doc) return null;
+  const paid = kind === 'invoice' ? Number(record.amountPaidPence) || 0 : 0;
+  return <Shell title={`${kind === 'quote' ? 'Quote' : 'Invoice'} ${doc.number} · ${doc.customer?.name || record.name || ''}`} eyebrow={kind === 'quote' ? 'QUOTE PREVIEW' : 'INVOICE PREVIEW'} onClose={onClose} className="preview">
+    <div className="doc-preview-bar"><ShareBar kind={kind} doc={doc} record={record} paidPence={paid} />{onEdit && <button type="button" className="button" onClick={onEdit}><Pencil size={16} />Edit</button>}</div>
+    <div className="doc-preview-body"><Paper kind={kind} doc={doc} paidPence={paid} scale={1} /></div>
+  </Shell>;
+}
+
+function Money({value, onChange, label}) {
+  return <span className="doc-money"><span>£</span><input inputMode="decimal" aria-label={label} value={value} onChange={e => onChange(num(e.target.value))} placeholder="0.00" /></span>;
+}
+
+/**
+ * Build or edit a quote (on a lead) or an invoice (on a booking or job).
+ * Saving a quote can also mark the lead as Quote Sent and set the chase date.
+ */
+export function DocumentBuilder({kind, record, state, user, perform, busy, onClose}) {
+  const notify = useToast(), isQuote = kind === 'quote';
+  const [f, setF] = useState(() => draftDoc(kind, record, state)), [tab, setTab] = useState('edit');
+  const doc = useMemo(() => fromForm(f), [f]), totals = docTotals(doc);
+  const paid = isQuote ? 0 : Number(record.amountPaidPence) || 0;
+  const set = (k, v) => setF(x => ({...x, [k]: v}));
+  const setC = (k, v) => setF(x => ({...x, customer: {...x.customer, [k]: v}}));
+  const setItem = (id, k, v) => setF(x => ({...x, items: x.items.map(i => i.id === id ? {...i, [k]: v} : i)}));
+  const setAdj = (id, k, v) => setF(x => ({...x, adjustments: x.adjustments.map(a => a.id === id ? {...a, [k]: v} : a)}));
+  const services = (state.services || []).filter(s => s.active !== false);
+  const isJob = record.collection === 'jobs';
+  const canFinance = has(user, 'finance.edit');
+  const payDefault = paymentDefault(state);
+
+  async function save(markSent) {
+    if (!doc.items.length) { notify('Add at least one item.', 'error'); return; }
+    if (!doc.customer.name) { notify('Add the customer name.', 'error'); return; }
+    const out = {...doc, status: markSent && doc.status === 'Draft' ? 'Sent' : doc.status};
+    const body = {[isQuote ? 'quoteDoc' : 'invoiceDoc']: out, version: record.version};
+    if (isQuote && markSent && !isJob) Object.assign(body, {quoteSentAt: ukToday(), ...(['New', 'Contacted', 'Follow-up', 'Quote Sent'].includes(record.leadStatus || 'New') ? {leadStatus: 'Quote Sent', followupDate: record.followupDate && record.followupDate > ukToday() ? record.followupDate : plus(ukToday(), 2)} : {})});
+    if (!isQuote && (isJob ? canFinance : has(user, 'quotes.manage') || canFinance)) body.quotePence = totals.total;
+    const url = (isJob ? '/operations/jobs/' : '/records/enquiries/') + record.id;
+    const ok = await perform(() => api(url, {method: 'PATCH', body}), `${isQuote ? 'Quote' : 'Invoice'} ${doc.number} saved${markSent ? ' and marked as sent' : ''}.`);
+    if (ok) onClose();
+  }
+  async function savePayment() {
+    const body = {name: 'Invoice payment details', category: 'settings', key: PAYMENT_KEY, body: f.payment};
+    await perform(() => api('/records/templates' + (payDefault ? '/' + payDefault.id : ''), {method: payDefault ? 'PATCH' : 'POST', body: payDefault ? {...body, version: payDefault.version} : body}), 'Payment details saved for future invoices.');
+  }
+
+  return <Shell title={`${isQuote ? 'Quote' : 'Invoice'} for ${record.name || record.customer || 'customer'}`} eyebrow={isQuote ? 'PREPARE QUOTE' : record.quoteDoc && !record.invoiceDoc ? 'CONVERT QUOTE TO INVOICE' : 'INVOICE'} onClose={onClose}>
+    <div className="doc-tabs" role="tablist"><button role="tab" aria-selected={tab === 'edit'} className={tab === 'edit' ? 'selected' : ''} onClick={() => setTab('edit')}><Pencil size={15} />Edit</button><button role="tab" aria-selected={tab === 'preview'} className={tab === 'preview' ? 'selected' : ''} onClick={() => setTab('preview')}><FileText size={15} />Preview</button></div>
+    <div className={'doc-studio show-' + tab}>
+      <div className="doc-form">
+        <section className="doc-card"><h3>Details</h3>
+          <div className="doc-grid">
+            <label><span>{isQuote ? 'Quote number' : 'Invoice number'}</span><input value={f.number} onChange={e => set('number', e.target.value)} /></label>
+            <label><span>Status</span><select value={f.status} onChange={e => set('status', e.target.value)}>{(isQuote ? quoteStatuses : invoiceStatuses).map(s => <option key={s}>{s}</option>)}</select></label>
+            <label><span>{isQuote ? 'Quote date' : 'Invoice date'}</span><input type="date" value={f.issuedAt} onChange={e => set('issuedAt', e.target.value)} /></label>
+            <label><span>{isQuote ? 'Valid until' : 'Due date'}</span><input type="date" value={isQuote ? f.validUntil : f.dueDate} onChange={e => set(isQuote ? 'validUntil' : 'dueDate', e.target.value)} /></label>
+            <label className="span-2"><span>Title (optional)</span><input value={f.title} onChange={e => set('title', e.target.value)} placeholder="e.g. 1-bedroom flat move-in clean" /></label>
+          </div>
+        </section>
+        <section className="doc-card"><h3>Customer</h3>
+          <div className="doc-grid">
+            <label><span>Name</span><input value={f.customer.name} onChange={e => setC('name', e.target.value)} /></label>
+            <label><span>Phone</span><input value={f.customer.phone} onChange={e => setC('phone', e.target.value)} /></label>
+            <label className="span-2"><span>Email</span><input type="email" value={f.customer.email} onChange={e => setC('email', e.target.value)} /></label>
+            <label className="span-2"><span>Address</span><textarea rows={3} value={f.customer.address} onChange={e => setC('address', e.target.value)} /></label>
+          </div>
+        </section>
+        <section className="doc-card"><h3>Items</h3>
+          <div className="doc-items">
+            <div className="doc-item head"><span>Item</span><span>Qty</span><span>Unit</span><span>Total</span><span /></div>
+            {f.items.map(i => { const line = Math.round((Number(i.qty) || 0) * (Number(i.unit) || 0) * 100); return <div className="doc-item" key={i.id}>
+              <span className="doc-item-name"><input value={i.name} onChange={e => setItem(i.id, 'name', e.target.value)} placeholder="Service or item" aria-label="Item" /><input className="sub" value={i.details} onChange={e => setItem(i.id, 'details', e.target.value)} placeholder="Details, e.g. add-ons: oven, fridge" aria-label="Item details" /></span>
+              <input inputMode="decimal" aria-label="Quantity" value={i.qty} onChange={e => setItem(i.id, 'qty', num(e.target.value))} />
+              <Money label="Unit price" value={i.unit} onChange={v => setItem(i.id, 'unit', v)} />
+              <strong>{money(line)}</strong>
+              <button type="button" className="icon-button" aria-label="Remove item" onClick={() => setF(x => ({...x, items: x.items.filter(y => y.id !== i.id)}))}><Trash2 size={16} /></button>
+            </div>; })}
+          </div>
+          <div className="doc-add">
+            <select aria-label="Add from catalogue" value="" onChange={e => { const s = services.find(x => x.id === e.target.value); if (s) setF(x => ({...x, items: [...x.items, {id: uid(), name: s.name, details: '', qty: '1', unit: s.startingPricePence ? shortMoney(s.startingPricePence) : ''}]})); }}>
+              <option value="">+ Add from catalogue…</option>{services.map(s => <option key={s.id} value={s.id}>{s.name}{s.startingPricePence ? ' · from ' + money(s.startingPricePence) : ''}</option>)}
+            </select>
+            <button type="button" className="button secondary" onClick={() => setF(x => ({...x, items: [...x.items, {id: uid(), name: '', details: '', qty: '1', unit: ''}]}))}><Plus size={15} />Custom line</button>
+          </div>
+        </section>
+        <section className="doc-card"><h3>Discounts, charges & VAT</h3>
+          {f.adjustments.map(a => <div className="doc-adj" key={a.id}>
+            <select aria-label="Type" value={a.kind} onChange={e => setAdj(a.id, 'kind', e.target.value)}><option value="discount">Discount</option><option value="charge">Charge / tax</option></select>
+            <input aria-label="Label" value={a.label} onChange={e => setAdj(a.id, 'label', e.target.value)} placeholder={a.kind === 'discount' ? 'e.g. Year-end offer' : 'e.g. Travel, congestion charge'} />
+            <select aria-label="Percent or amount" value={a.mode} onChange={e => setAdj(a.id, 'mode', e.target.value)}><option value="percent">%</option><option value="amount">£</option></select>
+            <input inputMode="decimal" aria-label="Value" value={a.value} onChange={e => setAdj(a.id, 'value', num(e.target.value))} />
+            <button type="button" className="icon-button" aria-label="Remove" onClick={() => setF(x => ({...x, adjustments: x.adjustments.filter(y => y.id !== a.id)}))}><Trash2 size={16} /></button>
+          </div>)}
+          <div className="doc-add">
+            <button type="button" className="button secondary" onClick={() => setF(x => ({...x, adjustments: [...x.adjustments, {id: uid(), kind: 'discount', label: '', mode: 'percent', value: '5'}]}))}><Minus size={15} />Add discount</button>
+            <button type="button" className="button secondary" onClick={() => setF(x => ({...x, adjustments: [...x.adjustments, {id: uid(), kind: 'charge', label: '', mode: 'amount', value: ''}]}))}><Plus size={15} />Add charge or tax</button>
+            <label className="doc-vat"><input type="checkbox" checked={f.vat.on} onChange={e => set('vat', {...f.vat, on: e.target.checked})} /><span>Add VAT</span>{f.vat.on && <><input inputMode="decimal" aria-label="VAT rate" value={f.vat.rate} onChange={e => set('vat', {...f.vat, rate: num(e.target.value)})} />%</>}</label>
+          </div>
+          <dl className="doc-totals"><div><dt>Subtotal</dt><dd>{money(totals.subtotal)}</dd></div>{totals.adjustments.map(a => <div key={a.id}><dt>{a.label || (a.kind === 'discount' ? 'Discount' : 'Charge')}</dt><dd>{a.amountPence < 0 ? '−' : '+'}{money(Math.abs(a.amountPence))}</dd></div>)}{totals.vat > 0 && <div><dt>VAT</dt><dd>{money(totals.vat)}</dd></div>}{paid > 0 && <div><dt>Paid</dt><dd>−{money(paid)}</dd></div>}<div className="grand"><dt>{isQuote ? 'Total' : 'Balance due'}</dt><dd>{money(totals.total - paid)}</dd></div></dl>
+        </section>
+        <section className="doc-card"><h3>{isQuote ? 'What the customer sees' : 'Notes & payment'}</h3>
+          <div className="doc-grid">
+            <label className="span-2"><span>Message opening (WhatsApp / email)</span><textarea rows={2} value={f.intro} onChange={e => set('intro', e.target.value)} /></label>
+            {isQuote && <label className="span-2"><span className="doc-label-row">What's included (one per line)<button type="button" className="text-link" onClick={() => set('included', f.included ? f.included + '\n' + STANDARD_INCLUDED : STANDARD_INCLUDED)}>Insert standard list</button></span><textarea rows={6} value={f.included} onChange={e => set('included', e.target.value)} /></label>}
+            {isQuote && <label className="span-2"><span>Optional extras</span><input value={f.extras} onChange={e => set('extras', e.target.value)} placeholder="e.g. Oven deep clean £35, fridge/freezer £25" /></label>}
+            {!isQuote && <label className="span-2"><span className="doc-label-row">Payment details (one per line, “Label: value”)<button type="button" className="text-link" disabled={busy || !f.payment.trim()} onClick={savePayment}>Save as default</button></span><textarea rows={5} value={f.payment} onChange={e => set('payment', e.target.value)} placeholder={'Name: Coreserve Facilities Group Ltd\nSort code: …\nAccount number: …'} /></label>}
+            <label className="span-2"><span>Notes</span><textarea rows={2} value={f.notes} onChange={e => set('notes', e.target.value)} /></label>
+            <label className="span-2"><span>Terms / small print</span><textarea rows={2} value={f.terms} onChange={e => set('terms', e.target.value)} /></label>
+          </div>
+        </section>
+      </div>
+      <aside className="doc-live">
+        <div className="doc-live-head"><span><FileText size={15} />Live preview</span><strong>{money(totals.total - paid)}</strong></div>
+        <div className="doc-live-scroll"><Paper kind={kind} doc={doc} paidPence={paid} scale={0.6} /></div>
+        <ShareBar kind={kind} doc={doc} record={record} paidPence={paid} compact />
+      </aside>
+    </div>
+    <footer className="doc-foot">
+      <span className="muted">{doc.items.length} item{doc.items.length === 1 ? '' : 's'} · {isQuote ? 'Total' : 'Balance due'} <strong>{money(totals.total - paid)}</strong></span>
+      <div><button type="button" className="button secondary" onClick={onClose}>Cancel</button>
+        <button type="button" className="button secondary" disabled={busy} onClick={() => save(false)}><Check size={16} />Save {isQuote ? 'draft' : 'invoice'}</button>
+        <button type="button" className="button" disabled={busy} onClick={() => save(true)}><Send size={16} />Save & mark sent</button></div>
+    </footer>
+  </Shell>;
+}

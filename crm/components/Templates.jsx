@@ -1,0 +1,232 @@
+'use client';
+// Ready-made customer and team messages. Pick a template, fill it from a lead or job (or type),
+// see the finished message live, then copy it or open WhatsApp or email. Templates can be edited and saved.
+import {useMemo, useState} from 'react';
+import {Check, ClipboardCopy, CopyPlus, Mail, MessageCircle, Pencil, RotateCcw, Search, Sparkles, Trash2, UserRound} from 'lucide-react';
+import {api} from '../lib/api';
+import {has} from '../lib/permissions.mjs';
+import {company, docTotals, lines, money} from '../lib/documents.mjs';
+import {rowsForOperations} from '../lib/operations.mjs';
+import {useToast} from './Toaster';
+import {whatsappLink} from './Documents';
+
+export const builtInTemplates = [
+  {key: 'first-followup', category: 'Follow-up', name: 'First reply: ask for details', body: `Hi {customer}, it's {staff} from Coreserve Facilities Group!
+
+Thank you for your enquiry about {service} for your {property}. Before we send your final quote, could you please confirm:
+
+1. 🛁 How many bathrooms / toilets are there?
+2. 🍳 How many kitchens?
+3. 🧶 Are there any carpeted rooms? If so, how many?
+
+Also, which date this week would suit you? We'll send your best quote straight away!`},
+  {key: 'quotation', category: 'Quote', name: 'Quotation', body: `Hi {customer}, thanks for the details!
+
+{opening}
+
+🧹 {service} – {price}
+{offer}
+
+What's included:
+{included}
+
+Also included, at no extra cost:
+🧴 All cleaning solutions and products
+🧹 All equipment
+🚗 Travel
+No hidden charges.
+
+Optional extras: {extras}
+
+Which day suits you better, {dates}? Just let us know your preferred time (9am–7pm), and we'll lock it in!
+
+Kind regards,
+Coreserve Facilities Group`},
+  {key: 'quote-chase', category: 'Follow-up', name: 'Quote follow-up', body: `Hi {customer}, it's {staff} from Coreserve Facilities Group.
+
+Just checking you received our quote for {service} ({price}). We still have availability on {dates}, so let us know and we'll lock in your slot.
+
+Any questions at all, just reply here. 😊`},
+  {key: 'booking-confirmation', category: 'Booking', name: 'Booking confirmation', body: `Hi {customer},
+
+Thank you for choosing Coreserve | Coreserve Facilities Group
+
+✅ Your Cleaning Booking is Confirmed!
+
+📅 Date: {date}
+🕛 Time: {time}
+📍 Address: {address}
+
+Cleaning Services Booked:
+
+{services}
+• All cleaning products and equipment included
+
+💷 Total Quoted Price: {price}
+{breakdown}
+
+Our professional cleaning team will arrive at the scheduled time.
+
+Thank you for booking with us!
+
+Coreserve Facilities Group
+📞 ${company.phone}`},
+  {key: 'reminder', category: 'Booking', name: 'Reminder the day before', body: `Hi {customer}, a quick reminder from Coreserve Facilities Group 👋
+
+Your clean is booked for tomorrow:
+📅 {date}
+🕛 {time}
+📍 {address}
+
+Please make sure we can get in (keys, codes or someone home) and that parking is available nearby. If anything has changed, just reply here.
+
+See you tomorrow!`},
+  {key: 'job-sheet', category: 'Team', name: 'Job sheet for the cleaner', body: `📋 JOB SHEET – {CUSTOMER}
+
+📅 Date: {date}
+🕛 Time: {time}
+📍 Address: {address}
+📞 Customer: {phone}
+
+🏠 Property: {property}
+🛁 Bathrooms: {bathrooms}
+🍳 Kitchens: {kitchens}
+🧶 Carpets: {carpets}
+
+✅ Services Booked:
+{services}
+
+❌ NOT included: {notIncluded}
+
+💳 Payment: {payment}
+
+⚠️ Notes:
+{notes}`},
+  {key: 'payment-request', category: 'Payment', name: 'Invoice / payment request', body: `Hi {customer},
+
+Thank you for choosing Coreserve Facilities Group. Your invoice {invoiceNumber} for {price} is attached.
+
+Payment is due by {due}.
+{paymentDetails}
+
+Please use {invoiceNumber} as the payment reference. Any questions, just reply here.
+
+Kind regards,
+Coreserve Facilities Group`},
+  {key: 'review-request', category: 'After the job', name: 'Review request', body: `Hi {customer}, thank you for choosing Coreserve Facilities Group! 🙏
+
+We hope you're happy with your {service}. If you have a minute, a quick Google review would really help our team:
+⭐ {reviewLink}
+
+If anything wasn't right, please tell us first and we'll put it right.`},
+];
+
+const labels = {customer: 'Customer first name', CUSTOMER: 'Customer name (capitals)', staff: 'Your name', service: 'Service', property: 'Property', date: 'Date', time: 'Time', address: 'Address', phone: 'Customer phone', price: 'Price', offer: 'Offer line', opening: 'Opening line', included: "What's included", extras: 'Optional extras', dates: 'Dates offered', services: 'Services booked', breakdown: 'Price breakdown', bathrooms: 'Bathrooms', kitchens: 'Kitchens', carpets: 'Carpets', notIncluded: 'Not included', payment: 'Payment', notes: 'Notes for the team', invoiceNumber: 'Invoice number', due: 'Due date', paymentDetails: 'Payment details', reviewLink: 'Review link'};
+const multi = ['included', 'services', 'notes', 'address', 'breakdown', 'paymentDetails'];
+const fieldsOf = body => [...new Set([...body.matchAll(/\{(\w+)\}/g)].map(m => m[1]))];
+const dayDate = s => s ? new Intl.DateTimeFormat('en-GB', {weekday: 'long', day: '2-digit', month: '2-digit', year: '2-digit', timeZone: 'UTC'}).format(new Date(s + 'T12:00:00Z')).replace(',', '') : '';
+const niceTime = t => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return `${(h % 12) || 12}:${String(m).padStart(2, '0')}${h < 12 ? 'AM' : 'PM'}`; };
+
+/** Values a lead or job can fill in. Anything missing stays blank for typing. */
+function autofill(r, state, user) {
+  const q = r.invoiceDoc || r.quoteDoc, t = q ? docTotals(q) : null, total = t ? t.total : Number(r.quotePence) || 0;
+  const disc = q?.adjustments?.find(a => a.kind === 'discount');
+  const svc = q?.items?.length ? q.items.map(i => i.name + (i.details ? ` (${i.details})` : '')) : String(r.service || '').split(',').map(s => s.trim()).filter(Boolean);
+  const cleaner = (state.cleaners || []).find(c => c.id === r.cleanerProfileId)?.name || (state.team || []).find(m => m.id === r.cleaner)?.name;
+  const inv = r.invoiceDoc;
+  return {
+    customer: String(r.name || r.customer || '').trim().split(/\s+/)[0] || '', CUSTOMER: String(r.name || r.customer || '').trim().split(/\s+/)[0]?.toUpperCase() || '',
+    staff: String(user?.name || '').split(' ')[0], service: q?.title || String(r.service || '').split(',')[0].trim(),
+    property: [r.bedrooms ? `${r.bedrooms}-bedroom` : '', (r.propertyType || '').toLowerCase()].filter(Boolean).join(' ') || 'property',
+    date: dayDate(r.date || r.preferredDate), time: niceTime(r.time), address: [r.address, r.postcode].filter(Boolean).join('\n'), phone: r.phone || '',
+    price: total ? money(total) : '', offer: disc && t ? `🎁 ${disc.label || 'Special offer'}: ${disc.mode === 'percent' ? disc.value + '% off' : money(disc.value) + ' off'} – now just ${money(t.total)}!` : '',
+    opening: '', included: lines(q?.included).map(l => '✅ ' + l).join('\n'), extras: q?.extras || '', dates: '',
+    services: svc.map(s => '• ' + s).join('\n'), breakdown: '', bathrooms: r.bathrooms ? String(r.bathrooms) : '', kitchens: '1', carpets: '',
+    notIncluded: 'oven interior and appliance interiors. If the customer asks, quote them as extras.', payment: 'IN FULL on completion. Collect on the day',
+    notes: r.notes || r.details || '', cleaner: cleaner || '', invoiceNumber: inv?.number || '', due: inv?.dueDate ? dayDate(inv.dueDate) : '', paymentDetails: inv?.payment || '',
+    reviewLink: 'https://maps.app.goo.gl/xuwAu8BiZMDzqVoL6',
+  };
+}
+/** Fill a template. A line that held only an empty field is dropped, so optional lines disappear cleanly. */
+export function fillTemplate(body, values) {
+  return body.split('\n').filter(line => { const only = line.match(/^\s*\{(\w+)\}\s*$/); return !only || String(values[only[1]] || '').trim(); })
+    .map(line => line.replace(/\{(\w+)\}/g, (_, k) => String(values[k] ?? '').trim() || `[${labels[k] || k}]`)).join('\n').replace(/\n{3,}/g, '\n\n');
+}
+
+export default function Templates({state, user, refresh}) {
+  const notify = useToast(), canEdit = has(user, 'enquiries.edit');
+  const saved = (state.templates || []).filter(t => !String(t.key || '').startsWith('__'));
+  const list = useMemo(() => {
+    const merged = builtInTemplates.map(b => { const s = saved.find(x => x.key === b.key); return s ? {...b, ...s, builtIn: true, edited: true} : {...b, builtIn: true}; });
+    return [...merged, ...saved.filter(s => !builtInTemplates.some(b => b.key === s.key)).map(s => ({...s, custom: true}))];
+  }, [state.templates]);
+  const [active, setActive] = useState(list[0]?.key), tpl = list.find(t => t.key === active) || list[0];
+  const [values, setValues] = useState(() => ({staff: String(user?.name || '').split(' ')[0]})), [recordId, setRecordId] = useState(''), [find, setFind] = useState('');
+  const [editing, setEditing] = useState(false), [draft, setDraft] = useState(''), [busy, setBusy] = useState(false);
+  const records = useMemo(() => rowsForOperations(state).sort((a, b) => String(b.receivedAt || b.date || '').localeCompare(String(a.receivedAt || a.date || ''))), [state]);
+  const matches = records.filter(r => [r.name, r.customer, r.ref, r.phone, r.postcode, r.service].join(' ').toLowerCase().includes(find.toLowerCase())).slice(0, 40);
+  const record = records.find(r => r.id === recordId);
+  const body = editing ? draft : tpl?.body || '';
+  const fields = fieldsOf(body), message = fillTemplate(body, values);
+  const missing = fields.filter(k => !String(values[k] || '').trim());
+
+  function pick(r) { setRecordId(r?.id || ''); setValues(r ? autofill(r, state, user) : {staff: String(user?.name || '').split(' ')[0]}); setFind(''); }
+  async function act(fn, ok) { if (busy) return; setBusy(true); try { await fn(); await refresh(); notify(ok); return true; } catch (e) { notify(e.message, 'error'); return false; } finally { setBusy(false); } }
+  const saveTemplate = () => act(() => {
+    const data = {name: tpl.name, category: tpl.category || 'Custom', key: tpl.key, body: draft};
+    return tpl.id ? api('/records/templates/' + tpl.id, {method: 'PATCH', body: {...data, version: tpl.version}}) : api('/records/templates', {method: 'POST', body: data});
+  }, 'Template saved.').then(ok => ok && setEditing(false));
+  const duplicate = () => { const name = prompt('Name for the new template', tpl.name + ' (copy)'); if (!name) return; const key = 'custom-' + Date.now().toString(36); act(() => api('/records/templates', {method: 'POST', body: {name, category: 'Custom', key, body: editing ? draft : tpl.body}}), 'Template created.').then(ok => { if (ok) { setActive(key); setEditing(false); } }); };
+  const reset = () => act(() => api('/records/templates/' + tpl.id, {method: 'DELETE'}), tpl.custom ? 'Template deleted.' : 'Template reset to the original.').then(ok => { if (ok) { setEditing(false); if (tpl.custom) setActive(list[0].key); } });
+  async function copy() { try { await navigator.clipboard.writeText(message); notify('Message copied. Paste it into WhatsApp, SMS or email.'); } catch { notify('Copy failed. Select the text and copy it.', 'error'); } }
+  const phone = tpl?.category === 'Team' ? '' : values.phone || record?.phone || '';
+  const groups = [...new Set(list.map(t => t.category || 'Custom'))];
+
+  return <>
+    <div className="page-heading"><div><span className="eyebrow">Customer messages</span><h1>Message templates</h1><p>Pick a message, fill it from a lead or job, check it, then copy or send. Every field stays editable.</p></div></div>
+    <div className="tpl-layout">
+      <nav className="tpl-list panel" aria-label="Templates">
+        {groups.map(g => <div key={g} className="tpl-group"><span className="tpl-group-label">{g}</span>
+          {list.filter(t => (t.category || 'Custom') === g).map(t => <button key={t.key} className={t.key === tpl?.key ? 'selected' : ''} aria-current={t.key === tpl?.key} onClick={() => { setActive(t.key); setEditing(false); }}>
+            <span>{t.name}</span>{t.edited && <small>edited</small>}{t.custom && <small>custom</small>}
+          </button>)}
+        </div>)}
+        {canEdit && <button className="tpl-new" onClick={duplicate}><CopyPlus size={15} />New from this template</button>}
+      </nav>
+
+      <section className="tpl-fields panel">
+        <div className="tpl-source">
+          <span className="tpl-step">1</span><div><strong>Fill from a lead or job</strong><small>{record ? `${record.name || record.customer} · ${record.ref || ''}` : 'Optional: or just type below'}</small></div>
+          {record && <button className="text-link" onClick={() => pick(null)}>Clear</button>}
+        </div>
+        <label className="op-search tpl-find"><Search size={16} /><input type="search" value={find} onChange={e => setFind(e.target.value)} placeholder="Search customer, lead ID, phone or postcode…" aria-label="Find a lead or job" /></label>
+        {find && <div className="tpl-matches">{matches.map(r => <button key={r.id} onClick={() => pick(r)}><UserRound size={15} /><span><strong>{r.name || r.customer}</strong><small>{[r.ref, r.service, r.postcode].filter(Boolean).join(' · ')}</small></span><em>{r.collection === 'jobs' ? 'Job' : r.leadStatus || 'New'}</em></button>)}{!matches.length && <p className="muted">No match.</p>}</div>}
+        <div className="tpl-source"><span className="tpl-step">2</span><div><strong>Check the details</strong><small>{missing.length ? `${missing.length} field${missing.length === 1 ? '' : 's'} still empty` : 'All fields filled'}</small></div></div>
+        <div className="tpl-inputs">{fields.map(k => <label key={k} className={!String(values[k] || '').trim() ? 'is-empty' : ''}><span>{labels[k] || k}</span>
+          {multi.includes(k) ? <textarea rows={k === 'address' ? 3 : 4} value={values[k] || ''} onChange={e => setValues(v => ({...v, [k]: e.target.value}))} /> : <input value={values[k] || ''} onChange={e => setValues(v => ({...v, [k]: e.target.value}))} />}
+        </label>)}</div>
+      </section>
+
+      <section className="tpl-preview">
+        <div className="tpl-phone">
+          <div className="tpl-phone-head"><Sparkles size={15} />{tpl?.name}</div>
+          <div className="tpl-bubble">{message.split('\n').map((l, i) => <p key={i}>{!l.trim() ? '\u00a0' : l.split(/(\[[^\]]+\])/).map((part, j) => /^\[.+\]$/.test(part) ? <mark key={j}>{part}</mark> : part) || ' '}</p>)}</div>
+        </div>
+        <div className="tpl-actions">
+          <button className="button" onClick={copy}><ClipboardCopy size={16} />Copy message</button>
+          <a className="button secondary wa" href={whatsappLink(phone, message)} target="_blank" rel="noreferrer"><MessageCircle size={16} />WhatsApp{phone ? '' : ' (choose chat)'}</a>
+          <a className="button secondary" href={`mailto:${encodeURIComponent(record?.email || '')}?subject=${encodeURIComponent(tpl?.name + ' – ' + company.name)}&body=${encodeURIComponent(message)}`}><Mail size={16} />Email</a>
+        </div>
+        {canEdit && <div className="tpl-edit panel">
+          {!editing ? <div className="tpl-edit-row"><span className="muted">Change the wording for everyone. Use {'{field}'} for parts that change.</span><button className="button secondary" onClick={() => { setDraft(tpl.body); setEditing(true); }}><Pencil size={15} />Edit template</button></div>
+            : <>
+              <label className="tpl-body"><span>Template text</span><textarea rows={14} value={draft} onChange={e => setDraft(e.target.value)} /></label>
+              <p className="muted small">Fields: {Object.entries(labels).map(([k]) => `{${k}}`).join(' ')}</p>
+              <div className="tpl-edit-row"><button className="button" disabled={busy || !draft.trim()} onClick={saveTemplate}><Check size={15} />Save template</button><button className="button secondary" onClick={() => setEditing(false)}>Cancel</button>
+                {tpl.id && <button className="text-link danger" disabled={busy} onClick={reset}>{tpl.custom ? <><Trash2 size={14} />Delete</> : <><RotateCcw size={14} />Reset to original</>}</button>}</div>
+            </>}
+        </div>}
+      </section>
+    </div>
+  </>;
+}

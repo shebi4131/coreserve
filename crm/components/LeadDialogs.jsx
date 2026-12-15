@@ -80,11 +80,11 @@ export function LostDialog({lead, stage = 'Lost', state, perform, onClose, busy}
 }
 
 /** Book the lead: agreed price and date, then (normally) create the job straight away with a cleaner or subcontractor. */
-export function BookingDialog({lead, state, user, perform, onClose, busy}) {
+export function BookingDialog({lead, state, user, perform, onClose, busy, clearFollowup = false}) {
   const canJob = has(user, 'jobs.create'), canPrice = has(user, 'quotes.manage') || has(user, 'finance.edit'), seePrice = has(user, 'quotes.view') || has(user, 'finance.view');
   const [createJob, setCreateJob] = useState(canJob), [error, setError] = useState('');
   const workers = [
-    ...(state.cleaners || []).filter(c => !['Paused', 'Left'].includes(c.cleanerStatus)).map(c => ({value: 'directory:' + c.id, label: c.name + ' · cleaner'})),
+    ...(state.cleaners || []).filter(c => !['Paused', 'Left', 'Applicant'].includes(c.cleanerStatus)).map(c => ({value: 'directory:' + c.id, label: c.name + ' · cleaner'})),
     ...(state.team || []).filter(t => t.status === 'Active' && has(t, 'jobs.view') && has(t, 'jobs.work')).map(t => ({value: t.id, label: t.name + ' · ' + t.role})),
   ];
   return <Dialog title={'Book ' + leadName(lead)} onClose={onClose}>
@@ -93,8 +93,8 @@ export function BookingDialog({lead, state, user, perform, onClose, busy}) {
       try { quotePence = seePrice && canPrice ? pence(f.quote) : undefined; } catch (err) { setError(err.message); return; }
       const price = quotePence === undefined ? {} : {quotePence};
       const action = createJob
-        ? () => api(`/enquiries/${lead.id}/book`, {method: 'POST', body: {date: f.date, time: f.time, end: f.end, address: f.address, postcode: f.postcode, notes: f.notes, cleaner: f.cleaner || '', ...price, version: lead.version}})
-        : () => api('/records/enquiries/' + lead.id, {method: 'PATCH', body: {leadStatus: 'Booked', bookedAt: today(), preferredDate: f.date, address: f.address, postcode: f.postcode, ...price, version: lead.version}});
+        ? () => api(`/enquiries/${lead.id}/book`, {method: 'POST', body: {date: f.date, time: f.time, end: f.end, address: f.address, postcode: f.postcode, notes: f.notes, cleaner: f.cleaner || '', ...price, ...(clearFollowup ? {followupDate: ''} : {}), version: lead.version}})
+        : () => api('/records/enquiries/' + lead.id, {method: 'PATCH', body: {leadStatus: 'Booked', bookedAt: today(), preferredDate: f.date, address: f.address, postcode: f.postcode, ...price, ...(clearFollowup ? {followupDate: ''} : {}), version: lead.version}});
       perform(action, createJob ? `${leadName(lead)} booked. The job is created${f.cleaner ? ' and assigned' : ''}.` : `${leadName(lead)} marked as booked. Create the job from Bookings when ready.`).then(ok => { if (ok) onClose(); });
     }}>
       <LeadSummary lead={lead} showPrice={seePrice} />
@@ -136,12 +136,12 @@ export function LeadSummary({lead, showPrice = true}) {
 }
 
 /** Choose an existing lead, for "Add a quote" and "Book a lead": customer name and lead ID, searchable. */
-export function LeadPicker({title, leads, onPick, onClose, empty = 'No leads to choose from.'}) {
+export function LeadPicker({title, leads, onPick, onClose, empty = 'No leads to choose from.', foot = 'booked leads are not listed', eyebrow = 'CHOOSE A LEAD', extra = null}) {
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
   const list = leads.filter(r => [r.name, r.customer, r.ref, r.phone, r.postcode, r.service, r.address].join(' ').toLowerCase().includes(q))
     .sort((a, b) => String(b.receivedAt || '').localeCompare(String(a.receivedAt || ''))).slice(0, 60);
-  return <Dialog title={title} eyebrow="CHOOSE A LEAD" onClose={onClose} wide={false}>
+  return <Dialog title={title} eyebrow={eyebrow} onClose={onClose} wide={false}>
     <label className="op-search picker-search"><Search size={18} /><input type="search" autoFocus value={query} onChange={e => setQuery(e.target.value)} placeholder="Search customer name, lead ID, phone or postcode…" aria-label="Search leads" /></label>
     <div className="lead-picker" role="listbox" aria-label="Leads">
       {list.map(r => <button key={r.id} type="button" role="option" aria-selected="false" onClick={() => onPick(r)}>
@@ -151,6 +151,7 @@ export function LeadPicker({title, leads, onPick, onClose, empty = 'No leads to 
       </button>)}
       {!list.length && <p className="muted picker-empty">{leads.length ? 'No lead matches “' + query + '”.' : empty}</p>}
     </div>
-    <p className="picker-foot muted">{leads.length} lead{leads.length === 1 ? '' : 's'} available · booked leads are not listed</p>
+    <p className="picker-foot muted">{leads.length} available · {foot}</p>
+    {extra && <div className="picker-extra">{extra}</div>}
   </Dialog>;
 }
