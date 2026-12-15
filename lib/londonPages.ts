@@ -5,6 +5,8 @@ export type LondonPage = {
   slug: string;
   /** Main service page this landing page supports. */
   serviceSlug: string;
+  /** Link text from the London page to the main service page. */
+  serviceLinkLabel?: string;
   menuLabel: string;
   menuDetail: string;
   h1: string;
@@ -34,6 +36,7 @@ export const londonPages: readonly LondonPage[] = [
   {
     slug: "end-of-tenancy-cleaning",
     serviceSlug: "end-of-tenancy-cleaning",
+    serviceLinkLabel: "End of tenancy cleaning: full checklist and prices",
     menuLabel: "End of tenancy London",
     menuDetail: "Move-out cleans for your deposit",
     h1: "End of tenancy cleaning in London",

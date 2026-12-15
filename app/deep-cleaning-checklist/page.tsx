@@ -249,7 +249,7 @@ export default function DeepCleaningChecklistPage() {
             <span className="eyebrow">Questions</span>
             <h2>Deep cleaning questions.</h2>
             <div className="dc-related">
-              <Link className="text-link" href="/blog/how-to-prepare-your-home-for-a-professional-deep-clean"><BookOpen size={17} aria-hidden="true" /> How to deep clean a house: prep guide</Link>
+              <Link className="text-link" href="/blog/how-to-prepare-your-home-for-a-professional-deep-clean"><BookOpen size={17} aria-hidden="true" /> How to prepare your home for a deep clean</Link>
               <Link className="text-link" href="/end-of-tenancy-cleaning-checklist"><BookOpen size={17} aria-hidden="true" /> End of tenancy cleaning checklist</Link>
               <Link className="text-link" href="/services/washing-machine-cleaning"><BookOpen size={17} aria-hidden="true" /> Washing machine cleaning</Link>
             </div>

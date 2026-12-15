@@ -34,7 +34,7 @@ export const services: readonly Service[] = [
   {
     slug: "end-of-tenancy-cleaning",
     title: "End-of-tenancy cleaning for tenants, landlords and letting agents",
-    seoTitle: "End of Tenancy Cleaning from £110 | Lancashire, Manchester & London",
+    seoTitle: "End of Tenancy Cleaning from £110 | Checklist, Photos & Free Quote",
     prices: [
       { item: "End of tenancy cleaning", from: PRICES.endOfTenancy },
       { item: "Oven cleaning", from: PRICES.oven },
@@ -93,6 +93,8 @@ export const services: readonly Service[] = [
       { heading: "End of Tenancy Cleaning Near You", body: "Our own teams cover Preston, Blackburn, Chorley, Blackpool and all of Lancashire; Manchester, Salford, Stockport and Bolton; Liverpool, St Helens and the Wirral; and Greater London. Elsewhere in the UK? Enter your postcode in the quote form and we will confirm the earliest date available." },
     ],
     guide: { href: "/end-of-tenancy-cleaning-checklist", label: "End of tenancy cleaning checklist" },
+    // The London page targets "end of tenancy cleaning London"; this page is the main, UK-wide page.
+    areaLinks: [{ href: "/london/end-of-tenancy-cleaning", label: "End of tenancy cleaning London" }, { href: "/areas-we-cover/preston", label: "Cleaning in Preston" }],
     icon: KeyRound,
   },
   {

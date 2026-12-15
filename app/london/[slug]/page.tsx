@@ -89,7 +89,7 @@ export default async function LondonServicePage({ params }: LondonPageProps) {
             <span className="eyebrow">{page.menuLabel}</span>
             <h2>{page.introTitle}</h2>
             {page.intro.map((paragraph) => <p className="lead-copy" key={paragraph.slice(0, 24)}>{paragraph}</p>)}
-            <p><Link className="text-link" href={`/services/${page.serviceSlug}`}>Full service details <ArrowRight size={17} /></Link></p>
+            <p><Link className="text-link" href={`/services/${page.serviceSlug}`}>{page.serviceLinkLabel ?? "Full service details"} <ArrowRight size={17} /></Link></p>
           </div>
           <ul className="area-highlight-list">{page.included.map((item) => <li key={item}><Check size={18} /><span>{item}</span></li>)}</ul>
         </div>
