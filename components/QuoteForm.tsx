@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Check, CheckCircle2, LoaderCircle, Send } from "lucide-react";
 import { webhookConfirmedSave } from "@/lib/webhook";
+import { sendToCrm } from "@/lib/crm";
 import { cleaningTypes } from "@/lib/services";
 import { trackQuoteLead } from "@/lib/meta-pixel";
 import { siteConfig } from "@/lib/site";
@@ -144,6 +145,7 @@ export function QuoteForm({ variant = "contact", serviceSlug, serviceTitle, defa
       if (!(await webhookConfirmedSave(response))) {
         throw new Error(`Enquiry webhook did not confirm the save (HTTP ${response.status}).`);
       }
+      sendToCrm("quote", payload);
       trackQuoteLead();
       formElement.reset();
       setSelectedServices(serviceSlug ? serviceDefaults[serviceSlug] ?? [] : []);

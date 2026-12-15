@@ -4,6 +4,7 @@ import { FormEvent, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Check, CheckCircle2, LoaderCircle, Send } from "lucide-react";
 import { webhookConfirmedSave } from "@/lib/webhook";
+import { sendToCrm } from "@/lib/crm";
 
 const googleFormResponseUrl =
   "https://docs.google.com/forms/d/e/1FAIpQLSeUxVfeizHz3ewmjv1nGgtbhwFD8LrmQk_cLD8oIsDtIc_iCQ/formResponse";
@@ -195,6 +196,14 @@ export function CleanerApplicationForm() {
     payload.set("fvv", "1");
     payload.set("pageHistory", "0");
 
+    // Readable copy for the CRM dashboard (the Google Form above uses numbered entry fields).
+    const crm = new URLSearchParams();
+    ["name", "email", "phone", "address", "rightToWork"].forEach((field) => crm.set(field, String(form.get(field) || "")));
+    crm.set("visaStatus", visaStatus === "Other" ? String(form.get("otherVisa") || "Other") : visaStatus);
+    crm.set("coverage", coverage.map((area) => (area === "Other" ? String(form.get("otherCoverage") || "Other") : area)).join(", "));
+    crm.set("travel", travel.map((method) => (method === "Other" ? String(form.get("otherTravel") || "Other") : method)).join(", "));
+    days.forEach((day) => crm.set(day.label, availability[day.label].join(",")));
+
     setIsSubmitting(true);
     setStatus("Submitting your application...");
     setStatusType("idle");
@@ -215,6 +224,7 @@ export function CleanerApplicationForm() {
         // Fallback: Google Forms replies are unreadable from the browser, so only network errors are detectable.
         await fetch(googleFormResponseUrl, { method: "POST", mode: "no-cors", body: payload, keepalive: true });
       }
+      sendToCrm("application", crm);
       formElement.reset();
       setAvailability(createInitialAvailability());
       setVisaStatus("");
