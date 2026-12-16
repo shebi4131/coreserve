@@ -69,6 +69,7 @@ export async function Footer() {
         </div>
         <div className="footer__bottom">
           <span>© {new Date().getFullYear()} Coreserve Facilities Group. All rights reserved.</span>
+          <span className="footer__credit">Developed by <a href="https://www.linkedin.com/in/shoaib-ahmed-bb4186158/" target="_blank" rel="noopener noreferrer">Shoaib Ahmed</a></span>
           <nav className="footer__legal" aria-label="Legal information"><Link href="/privacy">Privacy</Link><Link href="/terms">Terms</Link><CookiePreferencesLink /><Link href="/complaints">Complaints</Link></nav>
         </div>
       </div>

@@ -522,7 +522,9 @@ p { margin: 0; color: var(--muted); }
 .trustpilot-link--compact svg:first-child { width: 18px; height: 18px; color: #00b67a; fill: currentColor; }
 .trustpilot-link--compact svg:last-child { width: 15px; height: 15px; transition: transform 180ms ease; }
 .trustpilot-link--compact:hover svg:last-child { transform: translate(2px, -2px); }
-.footer__bottom { display: flex; justify-content: space-between; gap: 20px; padding-top: 21px; border-top: 1px solid rgba(255, 255, 255, 0.11); color: #7f95a5; font-size: 0.78rem; }
+.footer__bottom { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: center; gap: 20px; padding-top: 21px; border-top: 1px solid rgba(255, 255, 255, 0.11); color: #7f95a5; font-size: 0.78rem; }
+.footer__credit a { color: #c9d6df; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.footer__credit a:hover { color: #fff; }
 .mobile-actions { display: none; }
 
 /* Lightweight customer engagement and quick quote */
