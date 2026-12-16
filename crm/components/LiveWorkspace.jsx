@@ -403,7 +403,7 @@ export default function LiveWorkspace() {
               <PageHeading eyebrow="People & availability" title="Workspace accounts" copy="Activate new accounts and manage team access.">
                 {has(user, 'users.manage') && button('Add team account', () => showRecord('team'), false, 'UserPlus')}
               </PageHeading>
-              <PagedGrid items={state.team} label="accounts" render={t => <article className="panel padded person-card" key={t.id}>
+              <PagedGrid items={state.team.filter(t => !t.owner && t.roleId !== 'superadmin')} label="accounts" render={t => <article className="panel padded person-card" key={t.id}>
                 <div className="person-top"><Avatar name={t.name} size="large" /><div><h2>{t.name}</h2><p>{t.email}</p></div></div>
                 <div className="badge-row"><Badge>{t.role}</Badge><Badge>{t.status || 'Active'}</Badge></div>
                 {isCleaner(t) && <dl className="record-detail">
