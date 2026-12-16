@@ -1,4 +1,6 @@
 import {has,need,deny} from './access.mjs';
+import {notify,staff,jobText} from './notifications.mjs';
+const clock=()=>new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/London'});
 export function coordinates(b){
  const {lat,lng,accuracy}=b;
  if(typeof lat!=='number'||!Number.isFinite(lat)||lat < -90||lat > 90||typeof lng!=='number'||!Number.isFinite(lng)||lng < -180||lng > 180||typeof accuracy!=='number'||!Number.isFinite(accuracy)||accuracy<0||accuracy>100000)deny('Invalid device location.',400);
@@ -47,6 +49,8 @@ export async function tracking(req,env,u,{path,method,body,one,json,cors,audit})
    env.DB.prepare('DELETE FROM tracking_sessions WHERE updated<?').bind(new Date(Date.now()-keepDays*86400000).toISOString()),
   ]);
   await audit(env,u,'Started location sharing',job.id);
+  await notify(env,[...await staff(env,'locations.view_all'),job.supervisor],{kind:'location-on',title:`📍 ${u.name} is sharing live location`,body:`${jobText.jobName(job)} · ${job.customer||job.name||''}\n${jobText.place(job)}\nStarted ${clock()}. Open Team locations to follow on the map.`,link:'/locations',recordId:job.id,tag:'location:'+u.id},u.id);
+  await notify(env,[u.id],{kind:'location-on',title:'Location sharing is on',body:`The office can see your location for ${jobText.jobName(job)} at ${jobText.place(job)}. It stops when you check out, finish the job or tap Stop sharing.`,link:jobText.jobLink(job),recordId:job.id,tag:'location:'+u.id});
   return json({sessionId:key,jobId:job.id,started:date},201,cors);
  }
  if(path==='/api/tracking/ping'&&method==='POST'){
@@ -65,8 +69,11 @@ export async function tracking(req,env,u,{path,method,body,one,json,cors,audit})
   return json({ok:true},200,cors);
  }
  if(path==='/api/tracking/stop'&&method==='POST'){
-  await env.DB.prepare('UPDATE tracking_sessions SET stopped=? WHERE id=? AND user_id=? AND stopped IS NULL').bind(now(),String(b.sessionId||''),u.id).run();
-  await audit(env,u,'Stopped location sharing');return json({ok:true},200,cors);
+  const ended=await env.DB.prepare('UPDATE tracking_sessions SET stopped=? WHERE id=? AND user_id=? AND stopped IS NULL').bind(now(),String(b.sessionId||''),u.id).run();
+  await audit(env,u,'Stopped location sharing');
+  if(ended.meta.changes){const s=await env.DB.prepare('SELECT * FROM tracking_sessions WHERE id=?').bind(String(b.sessionId||'')).first(),job=s?await one(env,s.job_id,'jobs'):null,mins=s?Math.max(1,Math.round((Date.now()-Date.parse(s.started))/60000)):0,km=s?(Number(s.distance||0)/1000).toFixed(1):'0';
+   await notify(env,[...await staff(env,'locations.view_all'),job?.supervisor],{kind:'location-off',title:`${u.name} stopped sharing location`,body:`${job?jobText.jobName(job)+' · '+jobText.place(job)+'\n':''}Shared for ${mins} min, about ${km} km. The route stays in the location history.`,link:'/locations',recordId:job?.id||'',tag:'location:'+u.id},u.id);
+   await notify(env,[u.id],{kind:'location-off',title:'Location sharing stopped',body:`You shared your location for ${mins} min. Nothing more is sent until you start sharing again.`,link:job?jobText.jobLink(job):'/jobs',recordId:job?.id||'',tag:'location:'+u.id});}return json({ok:true},200,cors);
  }
  if(path==='/api/tracking/clear'&&method==='POST'){
   // Reset the live map: hide stopped sessions from it. Their route and times stay in the location history.

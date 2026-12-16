@@ -52,18 +52,18 @@ export default function OperationsDashboard({state, user, createJob, jobsTable})
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
 
   const kpis = [
-    {label: 'Open pipeline', value: rows.length, note: `${newLeads.length} new enquiries`, icon: Inbox, href: '/enquiries', tone: 'blue', visible: has(user, 'enquiries.view')},
+    {label: 'Open pipeline', value: rows.length, note: `${newLeads.length} new enquiries`, icon: Inbox, href: '/all-leads', tone: 'blue', visible: has(user, 'enquiries.view')},
     // Office roles see today's jobs; cleaners (who only see their own work) see this month's jobs.
     has(user, 'jobs.view_all')
       ? {label: 'Jobs today', value: jobsToday.length, note: `${state.jobs.filter(j => j.status === 'In progress').length} in progress now`, icon: CalendarDays, href: '/schedule', tone: 'teal', visible: has(user, 'jobs.view')}
       : {label: 'Jobs this month', value: jobsMonth.length, note: `${jobsToday.length} today · ${jobsMonth.filter(j => j.status === 'Completed').length} completed · ${state.jobs.filter(j => j.status === 'In progress').length} in progress`, icon: CalendarDays, href: '/schedule', tone: 'teal', visible: has(user, 'jobs.view')},
     {label: 'Cleaners on board', value: cleaners.length, note: `${cleaners.filter(c => ['Available', 'Active'].includes(c.cleanerStatus)).length} available or active`, icon: Users, href: '/cleaners', tone: 'navy', visible: has(user, 'cleaners.view')},
-    {label: 'Follow-ups due', value: leadDue.length + agentDue.length, note: `${leadDue.length} enquiries · ${agentDue.length} agencies`, icon: Clock3, href: leadDue.length ? '/enquiries' : '/agents', tone: leadDue.length + agentDue.length ? 'amber' : 'green', visible: has(user, 'enquiries.view') || has(user, 'agents.view')},
+    {label: 'Follow-ups due', value: leadDue.length + agentDue.length, note: `${leadDue.length} enquiries · ${agentDue.length} agencies`, icon: Clock3, href: leadDue.length ? '/all-leads' : '/agents', tone: leadDue.length + agentDue.length ? 'amber' : 'green', visible: has(user, 'enquiries.view') || has(user, 'agents.view')},
   ].filter(k => k.visible);
 
   const attention = [
-    [has(user, 'enquiries.view'), newLeads.length, 'New enquiries to contact', 'Keep the first response moving.', '/enquiries'],
-    [has(user, 'enquiries.view'), leadDue.length, 'Enquiry follow-ups due', 'Customers waiting to hear from you.', '/enquiries'],
+    [has(user, 'enquiries.view'), newLeads.length, 'New enquiries to contact', 'Keep the first response moving.', '/all-leads'],
+    [has(user, 'enquiries.view'), leadDue.length, 'Enquiry follow-ups due', 'Customers waiting to hear from you.', '/all-leads'],
     [has(user, 'agents.view'), pendingAgents.length, 'Agencies awaiting contact', 'Build relationships with local property teams.', '/agents'],
     [has(user, 'agents.view'), agentDue.length, 'Agency follow-ups due', 'Pick up your next conversation.', '/agents'],
     [has(user, 'cleaners.sensitive'), cleaners.filter(c => c.rtwDocsChecked !== 'Yes').length, 'Cleaner document checks', 'Self-reported right to work is separate from a completed check.', '/cleaners'],
@@ -92,7 +92,7 @@ export default function OperationsDashboard({state, user, createJob, jobsTable})
           <p>Here’s what’s happening across CoreServe today.</p>
         </div>
         <div className="page-actions">
-          {has(user, 'enquiries.create') && <Link className="button secondary" href="/enquiries"><Plus size={17} />Add enquiry</Link>}
+          {has(user, 'enquiries.create') && <Link className="button secondary" href="/all-leads"><Plus size={17} />Add enquiry</Link>}
           {has(user, 'jobs.create') && <button className="button" onClick={createJob}><Plus size={17} />Create job</button>}
         </div>
       </header>

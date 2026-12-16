@@ -3,6 +3,7 @@
 // and follow their progress. Subcontractors are companies we give work to: a job assigned to their
 // account is offered to them, and they accept or decline it before starting.
 import {has,need,deny} from './access.mjs';
+import {notify,staff,jobText} from './notifications.mjs';
 
 const t = (value, max = 1000) => typeof value === 'string' ? value.trim().slice(0, max) : '';
 function date(v) { const value = t(v, 10); if (value && !/^\d{4}-\d{2}-\d{2}$/.test(value)) deny('Enter a valid date.', 400); return value; }
@@ -43,6 +44,7 @@ export async function portal(req, env, u, {path, method, body, all, one, save, a
     };
     const record = await save(env, 'enquiries', data);
     await audit(env, u, 'Contractor sent a job request', record.id);
+    await notify(env, await staff(env, 'enquiries.view'), {kind: 'lead', title: `New job request from ${u.name}`, body: `${name} · ${data.service || 'Service to confirm'}\n📍 ${[address, data.postcode].filter(Boolean).join(', ')}${data.preferredDate ? '\n📅 Wanted ' + data.preferredDate : ''}`, link: '/all-leads/?open=' + record.id, recordId: record.id}, u.id);
     return json(contractorView(record, 'enquiries'), 201, cors);
   }
   const respond = path.match(/^\/api\/portal\/jobs\/([^/]+)\/respond$/);
@@ -57,6 +59,7 @@ export async function portal(req, env, u, {path, method, body, all, one, save, a
     else Object.assign(data, {assignmentStatus: 'Declined', cleaner: '', status: 'Unassigned', declinedBy: u.name, declineNote: t(b.note, 500)});
     const record = await save(env, 'jobs', data, job.id, Number(b.version) || 0);
     await audit(env, u, b.response === 'Accepted' ? 'Subcontractor accepted a job' : 'Subcontractor declined a job', record.id);
+    await notify(env, [...await staff(env), job.supervisor], {kind: b.response === 'Accepted' ? 'job-accepted' : 'job-declined', title: `${u.name} ${b.response === 'Accepted' ? 'accepted' : 'declined'} ${jobText.jobName(job)} on ${job.date || ''}`, body: `📍 ${jobText.place(job)}${b.response === 'Declined' ? '\nThe job is unassigned again. ' + (t(b.note, 500) ? 'Reason: ' + t(b.note, 500) : '') : ''}`, link: jobText.jobLink(job), recordId: job.id}, u.id);
     return json({ok: true}, 200, cors);
   }
   return null;

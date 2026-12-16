@@ -1,7 +1,7 @@
 'use client';
 // Dialogs that move one lead through its stages: quote sent, lost (with a reason), booked (and turned into a job), deleted.
 import {useEffect, useRef, useState} from 'react';
-import {AlertTriangle, Check, ChevronRight, Search, Trash2, X} from 'lucide-react';
+import {AlertTriangle, Check, ChevronRight, Search, Trash2, Undo2, X} from 'lucide-react';
 import {api} from '../lib/api';
 import {has} from '../lib/permissions.mjs';
 import {customOptions, gbp, lostReasons, moneyInput, ukToday} from '../lib/operations.mjs';
@@ -126,6 +126,28 @@ export function DeleteLeadDialog({lead, perform, onClose, busy}) {
         <p className="muted">The lead, its quote and its notes are removed from the CRM. This cannot be undone.</p></div>
     </div>
     <div className="confirm-actions"><button type="button" className="button secondary" onClick={onClose}>Keep lead</button><button type="button" className="button danger" disabled={busy} onClick={() => perform(() => api('/records/enquiries/' + lead.id, {method: 'DELETE'}), leadName(lead) + ' deleted.').then(ok => { if (ok) onClose(); })}><Trash2 size={16} />{busy ? 'Deleting…' : 'Delete lead'}</button></div>
+  </Dialog>;
+}
+
+/** The lead stage a booking goes back to (the stage it had before it was booked). Matches the server. */
+export const stageBefore = r => { const s = r.stageBeforeBooking; return s && !['Booked', 'Lost', 'Not Interested'].includes(s) ? s : r.quoteDoc || r.quoteSentAt ? 'Quote Sent' : 'Contacted'; };
+
+/** Step back one stage: a job goes back to Bookings, a booking goes back to its earlier lead stage. Nothing is deleted. */
+export function RemoveStageDialog({lead, what, perform, onClose, busy, after}) {
+  const job = what === 'job', target = job ? 'Bookings' : stageBefore(lead);
+  const started = job && ['In progress', 'Awaiting review', 'Completed', 'Re-clean requested'].includes(lead.status);
+  const run = () => perform(() => api(`/leads/${lead.id}/remove-${what}`, {method: 'POST', body: {version: lead.version}}), job ? `Job removed. ${leadName(lead)} is back in Bookings.` : `Booking removed. ${leadName(lead)} is back at ${target}.`).then(ok => { if (ok) { onClose(); after?.(); } });
+  return <Dialog title={job ? 'Remove this job?' : 'Remove this booking?'} eyebrow="" onClose={onClose} wide={false}>
+    <div className="confirm-body">
+      <span className="confirm-icon neutral"><Undo2 size={24} /></span>
+      <div><p><strong>{leadName(lead)}</strong>{lead.ref ? <span className="lead-id">{lead.ref}</span> : null}</p>
+        <p className="muted">{job
+          ? <>The job comes off the schedule and goes back to <strong>Bookings</strong>. Customer details, quote, invoice and price are kept; the date, time, cleaner and checklist are cleared{lead.cleaner || lead.cleanerProfileId ? ', and the cleaner is told' : ''}.</>
+          : <>The booking goes back to the lead stage <strong>{target}</strong> on the pipeline. Its details, quote and notes are kept.</>}</p>
+        {started && <p className="notice warning">This job has already started. Only a Superadmin can remove it.</p>}
+        <p className="muted small">{job ? 'From Bookings you can remove the booking too, and then delete the lead for good.' : 'To remove it for good afterwards, delete the lead from All leads.'}</p></div>
+    </div>
+    <div className="confirm-actions"><button type="button" className="button secondary" onClick={onClose}>Keep {job ? 'job' : 'booking'}</button><button type="button" className="button" disabled={busy} onClick={run}><Undo2 size={16} />{busy ? 'Moving…' : `Move back to ${target}`}</button></div>
   </Dialog>;
 }
 

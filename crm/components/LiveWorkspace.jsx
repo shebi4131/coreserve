@@ -23,7 +23,8 @@ import {PhotoGallery, PhotoUploader} from './PhotoGallery';
 import Schedule from './Schedule';
 import RowMenu from './RowMenu';
 import Templates from './Templates';
-import {BookingDialog, LeadPicker} from './LeadDialogs';
+import {NotificationBell, NotificationsList} from './Notifications';
+import {BookingDialog, LeadPicker, RemoveStageDialog} from './LeadDialogs';
 import {Avatar, Badge, Empty, Field, Icon, PageHeading} from './ui';
 import {DeliveryFields, JobBusinessFields, MoneyFields, PaymentsPanel, readOperationForm} from './OperationFields';
 import {finance, gbp} from '../lib/operations.mjs';
@@ -42,6 +43,11 @@ const navGroups = [
   ['Other', ['cleaners', 'agents', 'catalog']],
   ['Admin', ['team', 'access', 'settings']],
 ]; // Properties menu is hidden for now; its records and permissions remain.
+// Friendly addresses: the Leads overview lives at /leads-overview and All leads at /all-leads.
+// The old /leads and /enquiries addresses still work and move to the new ones.
+const slugPage = {'leads-overview': 'leads', 'all-leads': 'enquiries'};
+const pageSlug = {leads: 'leads-overview', enquiries: 'all-leads'};
+export const pageHref = key => '/' + (pageSlug[key] || key);
 const portalPages = ['portal-jobs', 'portal-requests', 'portal-new'];
 const authPages = ['login', 'signup', 'forgot-password', 'auth'];
 
@@ -61,7 +67,7 @@ function PagedGrid({items, render, label, className = 'card-grid', pageSize = 12
 
 /** One icon per row that opens Open / Edit / Delete. The list floats above the page so table scrolling never clips it. */
 
-function JobsTable({jobs, state, user, onOpen, onEdit, onDelete, busy, resetKey = '', pageSize = 10}) {
+function JobsTable({jobs, state, user, onOpen, onEdit, onDelete, onRemove, busy, resetKey = '', pageSize = 10}) {
   const pager = usePagination(jobs, {pageSize, resetKey});
   if (!jobs.length) return <Empty text="No jobs match this view." hint="Try another date, search or status." icon="BriefcaseBusiness" />;
   const assignee = j => state.cleaners.find(c => c.id === j.cleanerProfileId)?.name || state.team.find(t => t.id === j.cleaner)?.name;
@@ -79,7 +85,7 @@ function JobsTable({jobs, state, user, onOpen, onEdit, onDelete, busy, resetKey 
               <td>{who ? <span className="person"><Avatar name={who} size="small" />{who}</span> : <span className="muted-text">{j.assignmentStatus === 'Declined' ? `Declined by ${j.declinedBy || 'subcontractor'}` : 'Unassigned'}</span>}{j.assignmentStatus === 'Offered' && <small>Waiting for acceptance</small>}</td>
               <td><Badge>{j.status}</Badge></td>
               <td className="cell-action"><div className="row-actions"><button className="button secondary small" onClick={() => onOpen(j)}><Icon name="SquareArrowOutUpRight" size={15} />Open</button>
-                <RowMenu label={j.title} items={[{label: 'Open full job', icon: 'SquareArrowOutUpRight', onClick: () => onOpen(j)}, canEdit && {label: 'Edit job', icon: 'Pencil', disabled: busy, onClick: () => onEdit(j)}, canDelete && onDelete && {label: 'Delete job', icon: 'Trash2', danger: true, disabled: busy, onClick: () => onDelete(j)}]} /></div></td>
+                <RowMenu label={j.title} items={[{label: 'Open full job', icon: 'SquareArrowOutUpRight', onClick: () => onOpen(j)}, canEdit && {label: 'Edit job', icon: 'Pencil', disabled: busy, onClick: () => onEdit(j)}, onRemove && has(user, 'bookings.manage') && (has(user, 'jobs.edit') || canDelete) && {label: 'Remove job (back to Bookings)', icon: 'Undo2', disabled: busy, onClick: () => onRemove(j)}, canDelete && onDelete && {label: 'Delete job', icon: 'Trash2', danger: true, disabled: busy, onClick: () => onDelete(j)}]} /></div></td>
             </tr>;
           })}
         </tbody>
@@ -91,7 +97,7 @@ function JobsTable({jobs, state, user, onOpen, onEdit, onDelete, busy, resetKey 
 
 export default function LiveWorkspace() {
   const pathname = usePathname(), router = useRouter();
-  const segments = pathname.split('/').filter(Boolean), page = segments[0] || 'home';
+  const segments = pathname.split('/').filter(Boolean), page = slugPage[segments[0]] || segments[0] || 'home';
   const [user, setUser] = useState(null), [state, setState] = useState(empty), [ready, setReady] = useState(false), [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(''), [error, setError] = useState(''), [drawer, setDrawer] = useState(null);
   const [query, setQuery] = useState(''), [filter, setFilter] = useState('All jobs'), [menu, setMenu] = useState(false), [collapsed, setCollapsed] = useState(false), [userMenu, setUserMenu] = useState(false);
@@ -110,10 +116,11 @@ export default function LiveWorkspace() {
   async function refresh() { const me = await api('/me'); setUser(me.user); if (me.user) setState(await api('/state')); else setState(empty); }
   useEffect(() => { refresh().catch(e => setError(e.message)).finally(() => setReady(true)); }, []);
   useEffect(() => { if (page === 'evidence') router.replace('/tracker'); }, [page, router]);
+  useEffect(() => { const old = segments[0]; if (pageSlug[old]) router.replace(pageHref(old) + '/' + window.location.search); }, [segments[0], router]);
   // Home: people who handle enquiries land on the Leads overview; everyone else on the operations overview.
   useEffect(() => {
     if (page !== 'home' || !user) return;
-    router.replace(has(user, 'enquiries.view') ? '/leads' : explicit(user, 'portal.contract') ? '/portal-requests' : explicit(user, 'portal.subcontract') ? '/portal-jobs' : has(user, 'dashboard.view') ? '/dashboard' : has(user, 'jobs.view') ? '/jobs' : '/settings');
+    router.replace(has(user, 'enquiries.view') ? '/leads-overview' : explicit(user, 'portal.contract') ? '/portal-requests' : explicit(user, 'portal.subcontract') ? '/portal-jobs' : has(user, 'dashboard.view') ? '/dashboard' : has(user, 'jobs.view') ? '/jobs' : '/settings');
   }, [page, user, router]);
   useEffect(() => { try { setCollapsed(localStorage.getItem('crm.sidebar') === 'collapsed'); } catch {} }, []);
   function toggleCollapsed() { const next = !collapsed; setCollapsed(next); try { localStorage.setItem('crm.sidebar', next ? 'collapsed' : 'expanded'); } catch {} }
@@ -170,13 +177,13 @@ export default function LiveWorkspace() {
   const button = (text, fn, secondary = false, icon) => <button key={text} disabled={busy} className={`button ${secondary ? 'secondary' : ''}`} onClick={fn}>{icon && <Icon name={icon} size={17} />}{text}</button>;
   function showRecord(kind, record = null) { setError(''); setDrawer({kind, record}); }
   // New jobs start from a booking: pick the booked lead, then add the date, time and cleaner. A job without a booking is still possible.
-  const [jobFlow, setJobFlow] = useState(null);
+  const [jobFlow, setJobFlow] = useState(null), [removing, setRemoving] = useState(null);
   const bookedLeads = (state.enquiries || []).filter(r => r.leadStatus === 'Booked');
   function newJob() { if (has(user, 'enquiries.view') && has(user, 'bookings.manage')) setJobFlow({step: 'pick'}); else showRecord('jobs'); }
   const flowPerform = async (action, success) => { const ok = await run(action); if (ok && success) notify(success); return ok; };
   async function patchJob(changes) { await run(() => api(`/records/jobs/${job.id}`, {method: 'PATCH', body: {...job, ...changes}}), 'Job updated.'); }
   const assigneeName = j => state.cleaners.find(c => c.id === j.cleanerProfileId)?.name || state.team.find(t => t.id === j.cleaner)?.name || 'Unassigned';
-  const jobsTable = (jobs, props = {}) => <JobsTable jobs={jobs} state={state} user={user} busy={busy} onOpen={openJob} onEdit={j => showRecord('jobs', j)} onDelete={j => setDrawer({kind: 'delete', record: j, collection: 'jobs'})} {...props} />;
+  const jobsTable = (jobs, props = {}) => <JobsTable jobs={jobs} state={state} user={user} busy={busy} onOpen={openJob} onEdit={j => showRecord('jobs', j)} onDelete={j => setDrawer({kind: 'delete', record: j, collection: 'jobs'})} onRemove={j => setRemoving(j)} {...props} />;
 
   if (!ready) return <div className="loading" role="status"><Icon name="LoaderCircle" size={22} /><span>Opening CoreServe Workspace…</span></div>;
 
@@ -193,7 +200,7 @@ export default function LiveWorkspace() {
   }
 
   const navItem = key => nav.find(n => n[0] === key);
-  const pageLabel = page === 'jobs' && segments.length > 1 ? 'Job detail' : page === 'notifications' ? 'Activity' : page === 'tour' ? 'Workspace guide' : navItem(page)?.[1] || page;
+  const pageLabel = page === 'jobs' && segments.length > 1 ? 'Job detail' : page === 'notifications' ? 'Notifications' : page === 'tour' ? 'Workspace guide' : navItem(page)?.[1] || page;
   const jobsList = state.jobs.filter(j => (filter === 'All jobs' || j.status === filter) && `${j.title} ${j.address} ${j.customer}`.toLowerCase().includes(query.toLowerCase()));
   const week = Array.from({length: 7}, (_, i) => addDays(weekStart(date), i));
 
@@ -221,7 +228,7 @@ export default function LiveWorkspace() {
             <span className="nav-label">{group}</span>
             {items.map(([href, label, icon]) => {
               const text = user.role === 'Cleaner' && href === 'jobs' ? 'My jobs' : label;
-              return <Link key={href} href={`/${href}`} className={page === href ? 'active' : ''} aria-current={page === href ? 'page' : undefined} title={collapsed ? text : undefined} onClick={() => setMenu(false)}>
+              return <Link key={href} href={pageHref(href)} className={page === href ? 'active' : ''} aria-current={page === href ? 'page' : undefined} title={collapsed ? text : undefined} onClick={() => setMenu(false)}>
                 <Icon name={icon} size={18} /><span className="nav-text">{text}</span>
               </Link>;
             })}
@@ -239,7 +246,7 @@ export default function LiveWorkspace() {
         <button className="icon-button mobile-toggle" aria-label="Open navigation" aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon name="Menu" /></button>
         <div className="breadcrumb"><span>Workspace</span><Icon name="ChevronRight" size={14} /><strong>{pageLabel}</strong></div>
         <div className="top-actions">
-          <Link href="/notifications" className={`icon-button bell ${page === 'notifications' ? 'active' : ''}`} aria-label="Activity and notifications"><Icon name="Bell" /></Link>
+          <NotificationBell active={page === 'notifications'} />
           <div className="user-menu" ref={userMenuRef}>
             <button className={`user-chip${userMenu ? ' open' : ''}`} aria-haspopup="menu" aria-expanded={userMenu} aria-label={`Account menu for ${user.name}`} onClick={() => setUserMenu(!userMenu)}>
               <Avatar name={user.name} />
@@ -340,6 +347,7 @@ export default function LiveWorkspace() {
                         if (!navigator.geolocation) { setError('This device does not support location capture.'); return; }
                         navigator.geolocation.getCurrentPosition(position => run(() => api('/records/locations', {method: 'POST', body: {jobId: job.id, action, lat: position.coords.latitude, lng: position.coords.longitude, accuracy: position.coords.accuracy, captured: new Date(position.timestamp).toISOString()}}), `${action} location recorded.`).then(() => { if (action === 'Check out') tracking.stop(true); }), () => setError('Location permission was denied or location is unavailable.'), {enableHighAccuracy: true, timeout: 15000});
                       }, true, action === 'Check in' ? 'LogIn' : 'LogOut'))}
+                      {has(user, 'bookings.manage') && (has(user, 'jobs.edit') || has(user, 'jobs.delete')) && <button disabled={busy} className="button secondary" onClick={() => setRemoving(job)}><Icon name="Undo2" size={17} />Remove job (back to Bookings)</button>}
                       {has(user, 'jobs.delete') && <button disabled={busy} className="button danger-outline" onClick={() => setDrawer({kind: 'delete', record: job, collection: 'jobs'})}><Icon name="Trash2" size={17} />Delete job</button>}
                     </div>
                     {has(user, 'locations.track') && [job.cleaner, job.supervisor].includes(user.id) && <div className="sharing-controls">
@@ -462,7 +470,9 @@ export default function LiveWorkspace() {
             })()}
 
             {page === 'notifications' && <>
-              <PageHeading eyebrow="Activity" title="You’re in the loop." copy="Recent workspace changes." />
+              <PageHeading eyebrow="Notifications" title="You’re in the loop." copy="Messages for you, and recent changes in the workspace." />
+              <section className="panel padded"><NotificationsList /></section>
+              <h2 className="section-title">Activity log</h2>
               <section className="panel padded">
                 {state.audit.length
                   ? <PagedGrid items={state.audit} label="events" className="activity-list" pageSize={15} sizes={[15, 30, 60]} render={a => <div className="notification-row" key={a.id}>
@@ -478,16 +488,17 @@ export default function LiveWorkspace() {
               <PageHeading eyebrow="Workspace guide" title="From first hello to job complete." copy="A practical guide to your connected pilot." />
               <div className="card-grid guide-grid">
                 {[['team', 'UserRoundCog', 'Approve your team', 'Review pending signups and assign the correct role.'], ['customers', 'ContactRound', 'Add your customers', 'Create customer and property records.'], ['jobs', 'BriefcaseBusiness', 'Plan the work', 'Create jobs, select the cleaner and supervisor, and set the date.'], ['tracker', 'Activity', 'Follow every clean live', 'See each job’s stage, who is on it, checklist progress and before/after photos.'], ['locations', 'MapPin', 'Share during the job', 'Start an assigned job, then choose Start sharing location. Stop whenever you choose.'], ['settings', 'Settings', 'Keep your account secure', 'Change your temporary password from My Profile.']].filter(([p]) => allowed.includes(p)).map(([p, icon, title, copy], i) =>
-                  <article className="panel padded guide-card" key={p}><span className="guide-step">{i + 1}</span><span className="record-icon"><Icon name={icon} /></span><h2>{title}</h2><p>{copy}</p><Link className="text-link" href={`/${p}`}>Open {navItem(p)?.[1] || p} <Icon name="ArrowRight" size={15} /></Link></article>)}
+                  <article className="panel padded guide-card" key={p}><span className="guide-step">{i + 1}</span><span className="record-icon"><Icon name={icon} /></span><h2>{title}</h2><p>{copy}</p><Link className="text-link" href={pageHref(p)}>Open {navItem(p)?.[1] || p} <Icon name="ArrowRight" size={15} /></Link></article>)}
               </div>
             </>}
           </>}
       </main>
-      <footer className="workspace-footer"><span>CoreServe Workspace</span><span>Thoughtfully organised. Carefully delivered.</span></footer>
+      <footer className="workspace-footer"><span>© {new Date().getFullYear()} CoreServe Workspace · Thoughtfully organised. Carefully delivered.</span><span className="app-credit">Developed by <a href="https://www.linkedin.com/in/shoaib-ahmed-bb4186158/" target="_blank" rel="noopener noreferrer">Shoaib Ahmed</a></span></footer>
     </div>
 
     {jobFlow?.step === 'pick' && <LeadPicker title="Create a job from which booking?" eyebrow="STEP 1 · CHOOSE A BOOKING" leads={bookedLeads} empty="No bookings are waiting for a job. Book a lead first, or create a job without a booking." foot="bookings without a job yet" onClose={() => setJobFlow(null)} onPick={lead => setJobFlow({step: 'book', lead})}
       extra={<button type="button" className="text-link" onClick={() => { setJobFlow(null); showRecord('jobs'); }}><Icon name="Plus" size={15} />Create a job without a booking</button>} />}
+    {removing && <RemoveStageDialog lead={removing} what="job" perform={flowPerform} busy={busy} onClose={() => setRemoving(null)} after={() => { if (page === 'jobs' && segments.length > 1) router.push('/bookings'); }} />}
     {jobFlow?.step === 'book' && <BookingDialog lead={jobFlow.lead} state={state} user={user} perform={flowPerform} busy={busy} onClose={() => setJobFlow(null)} />}
     {drawer && <div className={`modal-backdrop${drawer.kind === 'delete' ? ' centered' : ''}`} onMouseDown={e => { if (e.target === e.currentTarget && !busy) setDrawer(null); }}>
       <section className={`drawer${drawer.kind === 'delete' ? ' confirm' : ''}`} role="dialog" aria-modal="true" aria-labelledby="drawer-title">

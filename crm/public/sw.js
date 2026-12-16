@@ -1,0 +1,22 @@
+// CoreServe Workspace push notifications. Shows each pushed message and opens the right page when tapped.
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
+
+self.addEventListener('push', event => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch { data = {title: 'CoreServe', body: event.data ? event.data.text() : ''}; }
+  event.waitUntil(self.registration.showNotification(data.title || 'CoreServe Workspace', {
+    body: data.body || '', icon: '/brand/coreserve-mark.png', badge: '/brand/coreserve-mark.png',
+    tag: data.tag || undefined, renotify: !!data.tag, data: {link: data.link || '/'},
+  }).then(() => self.clients.matchAll({type: 'window', includeUncontrolled: true})).then(list => list.forEach(c => c.postMessage({type: 'crm-notification'}))));
+});
+
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  const url = new URL(event.notification.data?.link || '/', self.location.origin).href;
+  event.waitUntil(self.clients.matchAll({type: 'window', includeUncontrolled: true}).then(list => {
+    const open = list.find(c => c.url.startsWith(self.location.origin));
+    if (open) { open.navigate(url).catch(() => {}); return open.focus(); }
+    return self.clients.openWindow(url);
+  }));
+});

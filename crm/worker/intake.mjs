@@ -2,6 +2,7 @@
 // cleaner applications become "Applicant" profiles in the cleaner directory. No sign-in; limited per IP.
 import {normalizeOperation,ensureCustomer} from './operations.mjs';
 import {days,slots} from '../lib/operations.mjs';
+import {notify,staff} from './notifications.mjs';
 
 const websiteOrigin = o => /^https:\/\/((www\.)?coreservegroup\.co\.uk|([a-z0-9-]+\.)?coreserve-csq\.pages\.dev)$/.test(o) || /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(o);
 const site = {owner: true}; // records from the website are created with full field access
@@ -47,6 +48,7 @@ export async function intake(req, env, {path, method, all, save, json, fail, pub
     if (repeat) return json({ok: true, duplicate: true}, 200, cors);
     const lead = await save(env, 'enquiries', normalizeOperation('enquiries', body, {}, site));
     await ensureCustomer(env, lead, context);
+    await notify(env, await staff(env, 'enquiries.view'), {kind: 'lead', title: `🌐 New website quote: ${lead.name}`, body: `${lead.service || 'Service to confirm'}${lead.propertyType ? ' · ' + lead.propertyType : ''}${lead.bedrooms != null ? ' · ' + lead.bedrooms + ' bed' : ''}\n📍 ${[lead.area, lead.postcode].filter(Boolean).join(' ') || 'Location not given'}\n📞 ${lead.phone || lead.email}${lead.preferredDate ? '\n📅 Wanted ' + lead.preferredDate : ''}`, link: '/all-leads/?open=' + lead.id, recordId: lead.id});
     return json({ok: true}, 201, cors);
   }
 
@@ -61,6 +63,7 @@ export async function intake(req, env, {path, method, all, save, json, fail, pub
     coverage: g('coverage', 500), travel: g('travel', 300), skills: '', availability, appliedDate: ukDay(), cleanerStatus: 'Applicant',
     rightToWork: g('rightToWork', 200), visaStatus: g('visaStatus', 300), notes: 'Applied through the website careers form.',
   };
-  await save(env, 'cleaners', normalizeOperation('cleaners', body, {}, site));
+  const applicant = await save(env, 'cleaners', normalizeOperation('cleaners', body, {}, site));
+  await notify(env, await staff(env, 'cleaners.view'), {kind: 'applicant', title: `New cleaner application: ${applicant.name}`, body: `${applicant.coverage ? '📍 ' + applicant.coverage + '\n' : ''}📞 ${applicant.phone || applicant.email}\nReview it in the Cleaner directory (status: Applicant).`, link: '/cleaners', recordId: applicant.id});
   return json({ok: true}, 201, cors);
 }

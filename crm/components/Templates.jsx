@@ -2,7 +2,8 @@
 // Ready-made customer and team messages. Pick a template, fill it from a lead or job (or type),
 // see the finished message live, then copy it or open WhatsApp or email. Templates can be edited and saved.
 import {useMemo, useState} from 'react';
-import {Check, ClipboardCopy, CopyPlus, Mail, MessageCircle, Pencil, RotateCcw, Search, Sparkles, Trash2, UserRound} from 'lucide-react';
+import {CalendarCheck, Check, ClipboardCopy, CopyPlus, FileText, Mail, MessageCircle, Pencil, PhoneCall, Plus, ReceiptText, RotateCcw, Search, Sparkles, Star, Trash2, UserRound, Users} from 'lucide-react';
+import {Dialog} from './LeadDialogs';
 import {api} from '../lib/api';
 import {has} from '../lib/permissions.mjs';
 import {company, docTotals, lines, money} from '../lib/documents.mjs';
@@ -153,6 +154,24 @@ export function fillTemplate(body, values) {
     .map(line => line.replace(/\{(\w+)\}/g, (_, k) => String(values[k] ?? '').trim() || `[${labels[k] || k}]`)).join('\n').replace(/\n{3,}/g, '\n\n');
 }
 
+const groupIcon = {'Follow-up': PhoneCall, Quote: FileText, Booking: CalendarCheck, Team: Users, Payment: ReceiptText, 'After the job': Star};
+
+/** New template: blank, or a copy of an existing one to rename and edit. */
+function NewTemplateDialog({list, groups, from, onClose, onCreate, busy}) {
+  const [source, setSource] = useState(from?.key || ''), base = list.find(t => t.key === source);
+  const [name, setName] = useState(from ? from.name + ' (copy)' : ''), [category, setCategory] = useState(from?.category || 'Custom');
+  return <Dialog title={from ? 'Duplicate template' : 'New template'} eyebrow="MESSAGE TEMPLATES" onClose={onClose} wide={false}>
+    <form className="tpl-new-form" onSubmit={e => { e.preventDefault(); if (name.trim()) onCreate({name: name.trim(), category: category.trim() || 'Custom', body: base?.body || 'Hi {customer},\n\n\n\nKind regards,\n{staff}\n' + company.name}); }}>
+      <label className="field"><span>Template name <i>*</i></span><input value={name} onChange={e => setName(e.target.value)} placeholder="For example: Carpet clean quote" required autoFocus /></label>
+      <label className="field"><span>Group</span><input list="tpl-groups" value={category} onChange={e => setCategory(e.target.value)} placeholder="Choose or type a new group" /><datalist id="tpl-groups">{groups.map(g => <option key={g} value={g} />)}</datalist><small>Pick a group or type a new one. It becomes a heading in the list.</small></label>
+      <label className="field"><span>Start from</span><select value={source} onChange={e => { setSource(e.target.value); const t = list.find(x => x.key === e.target.value); if (t && !from) setCategory(t.category || 'Custom'); }}>
+        <option value="">A blank message</option>{groups.map(g => <optgroup key={g} label={g}>{list.filter(t => (t.category || 'Custom') === g).map(t => <option key={t.key} value={t.key}>{t.name}</option>)}</optgroup>)}</select></label>
+      {base && <div className="tpl-new-peek"><small>Starts with this text (you can edit it next)</small><p>{base.body.slice(0, 220)}{base.body.length > 220 ? '…' : ''}</p></div>}
+      <div className="op-dialog-actions"><button className="button" disabled={busy || !name.trim()}><Check size={16} />{from ? 'Create copy and edit' : 'Create and edit'}</button><button type="button" className="button secondary" onClick={onClose}>Cancel</button></div>
+    </form>
+  </Dialog>;
+}
+
 export default function Templates({state, user, refresh}) {
   const notify = useToast(), canEdit = has(user, 'enquiries.edit');
   const saved = (state.templates || []).filter(t => !String(t.key || '').startsWith('__'));
@@ -162,7 +181,7 @@ export default function Templates({state, user, refresh}) {
   }, [state.templates]);
   const [active, setActive] = useState(list[0]?.key), tpl = list.find(t => t.key === active) || list[0];
   const [values, setValues] = useState(() => ({staff: String(user?.name || '').split(' ')[0]})), [recordId, setRecordId] = useState(''), [find, setFind] = useState('');
-  const [editing, setEditing] = useState(false), [draft, setDraft] = useState(''), [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false), [draft, setDraft] = useState(''), [meta, setMeta] = useState({name: '', category: ''}), [creating, setCreating] = useState(null), [busy, setBusy] = useState(false);
   const records = useMemo(() => rowsForOperations(state).sort((a, b) => String(b.receivedAt || b.date || '').localeCompare(String(a.receivedAt || a.date || ''))), [state]);
   const matches = records.filter(r => [r.name, r.customer, r.ref, r.phone, r.postcode, r.service].join(' ').toLowerCase().includes(find.toLowerCase())).slice(0, 40);
   const record = records.find(r => r.id === recordId);
@@ -173,10 +192,11 @@ export default function Templates({state, user, refresh}) {
   function pick(r) { setRecordId(r?.id || ''); setValues(r ? autofill(r, state, user) : {staff: String(user?.name || '').split(' ')[0]}); setFind(''); }
   async function act(fn, ok) { if (busy) return; setBusy(true); try { await fn(); await refresh(); notify(ok); return true; } catch (e) { notify(e.message, 'error'); return false; } finally { setBusy(false); } }
   const saveTemplate = () => act(() => {
-    const data = {name: tpl.name, category: tpl.category || 'Custom', key: tpl.key, body: draft};
+    const data = {name: meta.name.trim() || tpl.name, category: meta.category.trim() || tpl.category || 'Custom', key: tpl.key, body: draft};
     return tpl.id ? api('/records/templates/' + tpl.id, {method: 'PATCH', body: {...data, version: tpl.version}}) : api('/records/templates', {method: 'POST', body: data});
   }, 'Template saved.').then(ok => ok && setEditing(false));
-  const duplicate = () => { const name = prompt('Name for the new template', tpl.name + ' (copy)'); if (!name) return; const key = 'custom-' + Date.now().toString(36); act(() => api('/records/templates', {method: 'POST', body: {name, category: 'Custom', key, body: editing ? draft : tpl.body}}), 'Template created.').then(ok => { if (ok) { setActive(key); setEditing(false); } }); };
+  const startEdit = (t = tpl, body = t.body) => { setDraft(body); setMeta({name: t.name, category: t.category || 'Custom'}); setEditing(true); };
+  const create = data => { const key = 'custom-' + Date.now().toString(36); act(() => api('/records/templates', {method: 'POST', body: {...data, key}}), `Template “${data.name}” created. Edit the text, then save.`).then(ok => { if (ok) { setCreating(null); setActive(key); startEdit({...data, key}, data.body); } }); };
   const reset = () => act(() => api('/records/templates/' + tpl.id, {method: 'DELETE'}), tpl.custom ? 'Template deleted.' : 'Template reset to the original.').then(ok => { if (ok) { setEditing(false); if (tpl.custom) setActive(list[0].key); } });
   async function copy() { try { await navigator.clipboard.writeText(message); notify('Message copied. Paste it into WhatsApp, SMS or email.'); } catch { notify('Copy failed. Select the text and copy it.', 'error'); } }
   const phone = tpl?.category === 'Team' ? '' : values.phone || record?.phone || '';
@@ -186,12 +206,13 @@ export default function Templates({state, user, refresh}) {
     <div className="page-heading"><div><span className="eyebrow">Customer messages</span><h1>Message templates</h1><p>Pick a message, fill it from a lead or job, check it, then copy or send. Every field stays editable.</p></div></div>
     <div className="tpl-layout">
       <nav className="tpl-list panel" aria-label="Templates">
-        {groups.map(g => <div key={g} className="tpl-group"><span className="tpl-group-label">{g}</span>
-          {list.filter(t => (t.category || 'Custom') === g).map(t => <button key={t.key} className={t.key === tpl?.key ? 'selected' : ''} aria-current={t.key === tpl?.key} onClick={() => { setActive(t.key); setEditing(false); }}>
+        <div className="tpl-list-head"><div><strong>Templates</strong><small>{list.length} messages</small></div>{canEdit && <button className="button small" onClick={() => setCreating({})}><Plus size={15} />New template</button>}</div>
+        {groups.map(g => { const GroupIcon = groupIcon[g] || Sparkles, items = list.filter(t => (t.category || 'Custom') === g); return <div key={g} className="tpl-group">
+          <h3 className="tpl-group-label"><span><GroupIcon size={14} /></span>{g}<em>{items.length}</em></h3>
+          <div className="tpl-group-items">{items.map(t => <button key={t.key} className={t.key === tpl?.key ? 'selected' : ''} aria-current={t.key === tpl?.key} onClick={() => { setActive(t.key); setEditing(false); }}>
             <span>{t.name}</span>{t.edited && <small>edited</small>}{t.custom && <small>custom</small>}
-          </button>)}
-        </div>)}
-        {canEdit && <button className="tpl-new" onClick={duplicate}><CopyPlus size={15} />New from this template</button>}
+          </button>)}</div>
+        </div>; })}
       </nav>
 
       <section className="tpl-fields panel">
@@ -218,8 +239,9 @@ export default function Templates({state, user, refresh}) {
           <a className="button secondary" href={`mailto:${encodeURIComponent(record?.email || '')}?subject=${encodeURIComponent(tpl?.name + ' – ' + company.name)}&body=${encodeURIComponent(message)}`}><Mail size={16} />Email</a>
         </div>
         {canEdit && <div className="tpl-edit panel">
-          {!editing ? <div className="tpl-edit-row"><span className="muted">Change the wording for everyone. Use {'{field}'} for parts that change.</span><button className="button secondary" onClick={() => { setDraft(tpl.body); setEditing(true); }}><Pencil size={15} />Edit template</button></div>
+          {!editing ? <div className="tpl-edit-row"><span className="muted">Change the wording for everyone, or copy this one into a new template. Use {'{field}'} for parts that change.</span><span className="tpl-edit-buttons"><button className="button secondary" onClick={() => startEdit()}><Pencil size={15} />Edit template</button><button className="button secondary" onClick={() => setCreating({from: tpl})}><CopyPlus size={15} />Duplicate</button></span></div>
             : <>
+              <div className="tpl-meta"><label className="field"><span>Name</span><input value={meta.name} onChange={e => setMeta(m => ({...m, name: e.target.value}))} /></label><label className="field"><span>Group</span><input list="tpl-groups-edit" value={meta.category} onChange={e => setMeta(m => ({...m, category: e.target.value}))} /><datalist id="tpl-groups-edit">{groups.map(g => <option key={g} value={g} />)}</datalist></label></div>
               <label className="tpl-body"><span>Template text</span><textarea rows={14} value={draft} onChange={e => setDraft(e.target.value)} /></label>
               <p className="muted small">Fields: {Object.entries(labels).map(([k]) => `{${k}}`).join(' ')}</p>
               <div className="tpl-edit-row"><button className="button" disabled={busy || !draft.trim()} onClick={saveTemplate}><Check size={15} />Save template</button><button className="button secondary" onClick={() => setEditing(false)}>Cancel</button>
@@ -228,5 +250,6 @@ export default function Templates({state, user, refresh}) {
         </div>}
       </section>
     </div>
+    {creating && <NewTemplateDialog list={list} groups={groups} from={creating.from} busy={busy} onClose={() => setCreating(null)} onCreate={create} />}
   </>;
 }

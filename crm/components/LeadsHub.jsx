@@ -6,7 +6,7 @@ import {api} from '../lib/api';
 import {has} from '../lib/permissions.mjs';
 import {customOptions, finance, gbp, leadSources} from '../lib/operations.mjs';
 import {addDays, allLeads, bookingDate, breakdown, dailySeries, followupBuckets, hasQuote, inRange, isBooked, isLost, leadDate, leadStatus, monthKey, monthLabel, openStages, pipelineStages, quoteDate, ranges, shortDate, summary, ukToday, withinRange} from '../lib/leads.mjs';
-import {BookingDialog, DeleteLeadDialog, Dialog, LeadPicker, LostDialog} from './LeadDialogs';
+import {BookingDialog, DeleteLeadDialog, Dialog, LeadPicker, LostDialog, RemoveStageDialog, stageBefore} from './LeadDialogs';
 import RowMenu from './RowMenu';
 import {DocumentBuilder, DocumentPreview} from './Documents';
 import {docTotals} from '../lib/documents.mjs';
@@ -25,7 +25,7 @@ const pageCopy = {
 };
 for (const k of ['quotes', 'bookings']) pageCopy[k][0] = 'SALES FLOW';
 
-const openHref = (r, action) => r.collection === 'jobs' ? '/jobs/detail/?id=' + r.id : `/enquiries/?open=${r.id}${action ? '&action=' + action : ''}`;
+const openHref = (r, action) => r.collection === 'jobs' ? '/jobs/detail/?id=' + r.id : `/all-leads/?open=${r.id}${action ? '&action=' + action : ''}`;
 const waLink = phone => { const d = String(phone || '').replace(/\D/g, ''); return d ? 'https://wa.me/' + (d.startsWith('0') ? '44' + d.slice(1) : d) : ''; };
 
 function StageTag({status}) { return <span className={`lead-stage stage-${stageTone[status] || 'new'}`}>{status}</span>; }
@@ -174,6 +174,7 @@ export default function LeadsHub({page, state, user, refresh}) {
     {dialog.type === 'done' && <DoneDialog lead={dialog.lead} busy={busy} canQuote={canQuote} canBook={canBook} onClose={close} onChoose={(stage, date) => doneChoose(dialog.lead, stage, date)} />}
     {dialog.type === 'pick-invoice' && <LeadPicker title="Invoice which booking?" leads={leads.filter(r => isBooked(r) && !r.invoiceDoc)} empty="Every booking already has an invoice." foot="booked leads and jobs without an invoice" onClose={close} onPick={lead => setDialog({type: 'doc', kind: 'invoice', lead})} />}
     {dialog.type === 'lost' && <LostDialog lead={dialog.lead} stage={dialog.stage} state={state} perform={perform} busy={busy} onClose={close} />}
+    {dialog.type === 'remove' && <RemoveStageDialog lead={dialog.lead} what={dialog.what} perform={perform} busy={busy} onClose={close} />}
     {dialog.type === 'delete' && <DeleteLeadDialog lead={dialog.lead} perform={perform} busy={busy} onClose={close} />}
     {dialog.type === 'pick-quote' && <LeadPicker title="Add a quote to which lead?" leads={openLeads} empty="No leads to quote. Add the lead first from All leads." onClose={close} onPick={lead => setDialog({type: 'doc', kind: 'quote', lead})} />}
     {dialog.type === 'pick-book' && <LeadPicker title="Which lead was booked?" leads={openLeads} empty="No open leads to book." onClose={close} onPick={lead => setDialog({type: 'book', lead})} />}
@@ -194,7 +195,7 @@ export default function LeadsHub({page, state, user, refresh}) {
     const dueNow = [...due.overdue, ...due.today];
     const recent = [...rows].sort((a, b) => leadDate(b).localeCompare(leadDate(a))).slice(0, 6);
     const kpis = [
-      {label: 'New leads', value: s.total, note: `${s.fresh} still to contact`, icon: Inbox, href: '/enquiries', tone: 'blue'},
+      {label: 'New leads', value: s.total, note: `${s.fresh} still to contact`, icon: Inbox, href: '/all-leads', tone: 'blue'},
       {label: 'Quotes sent', value: s.quotesSent, note: seeQuotes ? `${gbp(s.quotedValue)} quoted` : 'Leads with a quote', icon: FileText, href: seeQuotes ? '/quotes' : '/pipeline', tone: 'navy'},
       {label: 'Booked', value: s.booked, note: `${s.conversion}% of leads converted`, icon: CheckCircle2, href: '/bookings', tone: 'green'},
       ...(seeQuotes ? [{label: 'Booked value', value: gbp(s.bookedValue), note: 'Agreed prices of booked leads', icon: HandCoins, href: '/bookings', tone: 'teal'}] : []),
@@ -209,7 +210,7 @@ export default function LeadsHub({page, state, user, refresh}) {
           {dueNow.length ? <div className="lead-lines">{dueNow.slice(0, 5).map(r => <LeadLine r={r} key={r.id}><span className={r.followupDate < today ? 'op-tag overdue' : 'op-tag'}>{r.followupDate < today ? 'Overdue ' + shortDate(r.followupDate) : 'Today'}</span><ContactButtons r={r} /></LeadLine>)}</div>
             : <div className="dashboard-quiet"><CheckCircle2 size={28} /><strong>All caught up</strong><p className="muted">Set a follow-up date on a lead and it shows here.</p></div>}
         </Panel>
-        <Panel title="Latest leads" action={<Link className="text-link" href="/enquiries">All leads</Link>} className="span-3">
+        <Panel title="Latest leads" action={<Link className="text-link" href="/all-leads">All leads</Link>} className="span-3">
           {recent.length ? <div className="lead-lines cols">{recent.map(r => <LeadLine r={r} key={r.id}><small className="muted">{shortDate(leadDate(r))} · {r.source || 'Other'}</small><StageTag status={leadStatus(r)} /></LeadLine>)}</div> : <p className="muted">No leads in this period.</p>}
         </Panel>
       </div>
@@ -249,7 +250,7 @@ export default function LeadsHub({page, state, user, refresh}) {
                   {pipelineStages.filter(s => s !== stage).map(s => <option key={s} value={s}>{s === 'Booked' ? 'Booked (create job)' : s}</option>)}
                 </select>}
               </article>)}
-              {cards.length > 40 && <Link className="text-link" href="/enquiries">+{cards.length - 40} more in All leads</Link>}
+              {cards.length > 40 && <Link className="text-link" href="/all-leads">+{cards.length - 40} more in All leads</Link>}
               {!cards.length && <p className="pipeline-empty">{dragId && stage !== 'Completed' ? 'Drop here' : stage === 'Completed' ? 'Completed jobs show here' : 'No leads'}</p>}
             </div>
           </section>;
@@ -362,6 +363,7 @@ export default function LeadsHub({page, state, user, refresh}) {
             r.invoiceDoc && {label: 'Preview & send invoice', icon: 'Send', onClick: () => setDialog({type: 'preview', kind: 'invoice', lead: r})},
             r.quoteDoc && {label: 'Preview quote', icon: 'FileText', onClick: () => setDialog({type: 'preview', kind: 'quote', lead: r})},
             r.collection !== 'jobs' && {label: 'Open lead', icon: 'SquareArrowOutUpRight', href: openHref(r)},
+            canBook && (r.collection === 'jobs' ? has(user, 'jobs.edit') || has(user, 'jobs.delete') : true) && {label: r.collection === 'jobs' ? 'Remove job (back to Bookings)' : `Remove booking (back to ${stageBefore(r)})`, icon: 'Undo2', danger: true, disabled: busy, onClick: () => setDialog({type: 'remove', lead: r, what: r.collection === 'jobs' ? 'job' : 'booking'})},
           ]} /></td>
         </tr>)}
       </tbody></table></div><Pagination pager={pager} label="bookings" />{!rows.length && <div className="op-empty"><CheckCircle2 size={28} /><h3>No bookings here.</h3><p>Use Book a lead, or drag a lead to Booked on the Pipeline.</p></div>}</section>

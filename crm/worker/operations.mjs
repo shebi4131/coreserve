@@ -2,6 +2,7 @@ import {has,need,deny,hydrate} from './access.mjs';
 import {days,slots,financialFields,sensitiveCleanerFields,leadSources,leadStatuses,bookingStatuses,paymentStatuses,cleanerStatuses,outreachStatuses,lostReasons,paymentMethods,paymentsTotal,paymentStatusFor} from '../lib/operations.mjs';
 import {offerStatus} from './portal.mjs';
 import {cleanDoc,docTotals} from '../lib/documents.mjs';
+import {notify,staff,jobChanged} from './notifications.mjs';
 const t=(value,max=1000)=>typeof value==='string'?value.trim().slice(0,max):'';
 function date(v){const value=t(v,10),stamp=Date.parse(value+'T12:00:00Z');if(value&&(!/^\d{4}-\d{2}-\d{2}$/.test(value)||!Number.isFinite(stamp)||new Date(stamp).toISOString().slice(0,10)!==value))deny('Enter a valid date.',400);return value;}
 function choice(v,options,fallback){const value=t(v);if(!value)return fallback;if(!options.includes(value))deny('Choose a valid option: '+value,400);return value;}
@@ -31,7 +32,7 @@ export function normalizeOperation(kind,b,existing={},u={owner:true}){
    set(fields,4000);if(!data.name)data.name=data.customer||(kind==='jobs'?data.title:'')||'';if(!data.name)deny('Customer name is required.',400);
    // Lead source and lost reason accept values added through "Other"; new ones are remembered for next time.
    if('source' in b)data.source=t(b.source,100)||'Other';data.source=data.source||'Other';if('lostReason' in b)data.lostReason=t(b.lostReason,120);
-   data.leadStatus=choice(b.leadStatus??data.leadStatus,leadStatuses,kind==='jobs'?'Booked':'New');if(kind==='enquiries'&&data.leadStatus==='Booked'&&existing.leadStatus!=='Booked')need(u,'bookings.manage');data.bookingStatus=choice(b.bookingStatus??data.bookingStatus,bookingStatuses,kind==='jobs'?'Booked':'Not booked');
+   data.leadStatus=choice(b.leadStatus??data.leadStatus,leadStatuses,kind==='jobs'?'Booked':'New');if(kind==='enquiries'&&data.leadStatus==='Booked'&&existing.leadStatus!=='Booked'){need(u,'bookings.manage');data.stageBeforeBooking=existing.leadStatus||'New';}data.bookingStatus=choice(b.bookingStatus??data.bookingStatus,bookingStatuses,kind==='jobs'?'Booked':'Not booked');
    if(kind==='enquiries'&&'cleanerProfileId' in b){if(t(b.cleanerProfileId)!==t(existing.cleanerProfileId))need(u,'jobs.assign');data.cleanerProfileId=t(b.cleanerProfileId,200);}
    for(const key of ['receivedAt','preferredDate','completionDate','followupDate','quoteSentAt','bookedAt'])if(key in b)data[key]=date(b[key]);
    if(kind==='enquiries'&&['quoteSentAt'].some(key=>key in b&&String(b[key]??'')!==String(existing[key]??'')))if(!has(u,'quotes.manage'))deny('Quote permission is required.');
@@ -74,10 +75,12 @@ export async function operations(req,env,u,context){
   const jobDate=date(b.date||record.preferredDate),address=t(b.address)||record.address||'',postcode=t(b.postcode,20)||record.postcode||'';if(!jobDate||!address)deny('Set a property address and job date before booking.',400);
   let quotePence=record.quotePence??null;if('quotePence' in b){quotePence=amount(b.quotePence);if(quotePence!==(record.quotePence??null)&&!has(u,'quotes.manage')&&!has(u,'finance.edit'))deny('Quote permission is required to change the agreed price.');}
   const assignment=await directoryAssignment(env,u,b,record,one);if(b.cleaner&& !has(u,'jobs.assign'))deny();
-  const data={...record,...assignment,address,postcode,quotePence,bookedAt:record.bookedAt||new Date().toISOString().slice(0,10),assignmentStatus:await offerStatus(env,assignment.cleaner),title:t(b.title)||(record.service||'Clean')+' · '+record.name,customer:record.name,notes:t(b.notes,2000)||record.details||'',date:jobDate,time:t(b.time,5)||'09:00',end:t(b.end,5)||'11:00',status:assignment.cleaner||assignment.cleanerProfileId?'Assigned':'Unassigned',leadStatus:'Booked',bookingStatus:'Booked',checklist:Array(6).fill(false),...('followupDate' in b?{followupDate:date(b.followupDate)}:{})};delete data.id;delete data.version;
+  const data={...record,...assignment,address,postcode,quotePence,bookedAt:record.bookedAt||new Date().toISOString().slice(0,10),assignmentStatus:await offerStatus(env,assignment.cleaner),title:t(b.title)||(record.service||'Clean')+' · '+record.name,customer:record.name,notes:t(b.notes,2000)||record.details||'',date:jobDate,time:t(b.time,5)||'09:00',end:t(b.end,5)||'11:00',status:assignment.cleaner||assignment.cleanerProfileId?'Assigned':'Unassigned',leadStatus:'Booked',bookingStatus:'Booked',stageBeforeBooking:record.leadStatus==='Booked'?record.stageBeforeBooking||'':record.leadStatus||'New',checklist:Array(6).fill(false),...('followupDate' in b?{followupDate:date(b.followupDate)}:{})};delete data.id;delete data.version;
   const result=await env.DB.prepare("UPDATE records SET kind='jobs',data=?,version=version+1,updated=? WHERE id=? AND kind='enquiries' AND version=?").bind(JSON.stringify(data),new Date().toISOString(),record.id,Number(b.version)||0).run();if(!result.meta.changes)deny('This lead changed. Refresh before booking.',409);
-  await rememberOptions(env,data,context);await ensureCustomer(env,data,context);await audit(env,u,'Booked lead into a job',record.id);return json(redact(u,await one(env,record.id,'jobs'),'jobs'),200,cors);
+  await rememberOptions(env,data,context);await ensureCustomer(env,data,context);await audit(env,u,'Booked lead into a job',record.id);const job=await one(env,record.id,'jobs');await jobChanged(env,u,null,job);return json(redact(u,job,'jobs'),200,cors);
  }
+ const unbook=path.match(/^\/api\/leads\/([^/]+)\/remove-(booking|job)$/);
+ if(unbook&&method==='POST')return removeStage(req,env,u,context,unbook[1],unbook[2]);
  const jobOps=path.match(/^\/api\/operations\/jobs\/([^/]+)$/);
  if(jobOps&&method==='PATCH'){
   need(u,'jobs.view');if(!has(u,'jobs.edit')&&!has(u,'finance.edit'))deny();const existing=await one(env,jobOps[1],'jobs');if(!existing||!canJob(u,existing))deny('Job not found.',404);const b=await body(req),data=normalizeOperation('jobs',b,existing,u);if(has(u,'jobs.edit')){data.customer=data.name;data.notes=data.details||data.notes;}
@@ -98,7 +101,8 @@ export async function operations(req,env,u,context){
  const b=await body(req),data=normalizeOperation(kind,b,existing||{},u);
  if(kind==='enquiries'&&data.ref!==existing?.ref&&[...await all(env,'enquiries'),...await all(env,'jobs')].some(r=>r.id!==key&&String(r.ref||'').toLowerCase()===String(data.ref).toLowerCase()))deny('Another lead already uses this Lead ID.',409);
  if(['services','propertyTypes','areas'].includes(kind)&&(await all(env,kind)).some(r=>r.id!==key&&r.name.toLowerCase()===data.name.toLowerCase()))deny('This name already exists.',409);
- const record=await save(env,kind,data,key,Number(b.version)||0);await rememberOptions(env,record,context);if(kind==='enquiries')await ensureCustomer(env,record,context);await audit(env,u,(key?'Updated ':'Created ')+kind,record.id);return json(redact(u,record,kind),key?200:201,cors);
+ const record=await save(env,kind,data,key,Number(b.version)||0);await rememberOptions(env,record,context);if(kind==='enquiries')await ensureCustomer(env,record,context);
+ if(kind==='enquiries'&&!key)await notify(env,await staff(env,'enquiries.view'),{kind:'lead',title:`New lead: ${record.name}`,body:`${record.service||'Service to confirm'}${record.area||record.postcode?' · '+[record.area,record.postcode].filter(Boolean).join(' '):''}\nAdded by ${u.name}${record.source?' · '+record.source:''}`,link:'/all-leads/?open='+record.id,recordId:record.id},u.id);await audit(env,u,(key?'Updated ':'Created ')+kind,record.id);return json(redact(u,record,kind),key?200:201,cors);
 }
 /** Save values people typed after choosing "Other" so the dropdown offers them next time. */
 export async function rememberOptions(env,record,{all,save}){
@@ -120,4 +124,36 @@ export async function syncCustomers(env,context){
  const rows=[...await context.all(env,'enquiries'),...await context.all(env,'jobs')].sort((a,b)=>String(a.receivedAt||'').localeCompare(String(b.receivedAt||'')));
  for(const r of rows)if(await ensureCustomer(env,r,context,list))added++;
  return added;
+}
+
+/** The lead stage to go back to when a booking is removed. */
+const backStage=r=>{const s=r.stageBeforeBooking;return s&&!['Booked','Lost','Not Interested'].includes(s)?s:r.quoteDoc||r.quoteSentAt?'Quote Sent':'Contacted';};
+// Job-only details dropped when a job goes back to being a booking.
+const jobOnly=['title','customer','notes','date','time','end','status','checklist','cleaner','supervisor','assignmentStatus','cleanerProfileId','completionDate','reviewCycleAt','declinedBy','declineNote'];
+/**
+ * Step back one stage. A job goes back to Bookings (its customer, quote and price are kept; date, cleaner and checklist go).
+ * A booking goes back to the lead stage it had before it was booked. A lead can then be deleted for good.
+ */
+async function removeStage(req,env,u,{body,one,save,audit,json,cors},key,what){
+ const b=await body(req);
+ if(what==='job'){
+  need(u,'jobs.view');need(u,'bookings.manage');if(!has(u,'jobs.delete')&&!has(u,'jobs.edit'))deny();
+  const job=await one(env,key,'jobs');if(!job)deny('Job not found.',404);
+  const started=['In progress','Awaiting review','Completed','Re-clean requested'].includes(job.status),isSuper=!!u.owner||u.roleId==='superadmin';
+  if(started&&!isSuper)deny('This job has already started. Only a Superadmin can remove it; otherwise cancel it.',409);
+  const ids=(await env.DB.prepare("SELECT id FROM records WHERE kind IN ('evidence','issues','locations') AND json_extract(data,'$.jobId')=?").bind(job.id).all()).results;
+  if(ids.length&&!isSuper)deny('This job has photos, check-ins or issues. Only a Superadmin can remove it.',409);
+  const data={...job,leadStatus:'Booked',bookingStatus:'Booked',preferredDate:job.preferredDate||job.date||'',details:job.details||job.notes||''};for(const k of jobOnly)delete data[k];delete data.id;delete data.version;
+  const result=await env.DB.prepare("UPDATE records SET kind='enquiries',data=?,version=version+1,updated=? WHERE id=? AND kind='jobs' AND version=?").bind(JSON.stringify(data),new Date().toISOString(),job.id,Number(b.version)||0).run();
+  if(!result.meta.changes)deny('This job changed. Refresh and try again.',409);
+  await env.DB.prepare('UPDATE tracking_sessions SET stopped=? WHERE job_id=? AND stopped IS NULL').bind(new Date().toISOString(),job.id).run();
+  await audit(env,u,'Removed job, back to bookings',job.id);
+  if(job.cleaner)await notify(env,[job.cleaner],{kind:'unassigned',title:`Job removed: ${job.service||job.title||'Clean'} on ${job.date||''}`,body:`${u.name} removed this job from the schedule. You no longer need to attend ${[job.address,job.postcode].filter(Boolean).join(', ')}.`,link:'/jobs',recordId:job.id},u.id);
+  return json({ok:true,stage:'Booked'},200,cors);
+ }
+ need(u,'enquiries.view');need(u,'enquiries.edit');need(u,'bookings.manage');
+ const lead=await one(env,key,'enquiries');if(!lead)deny('Booking not found.',404);if(lead.leadStatus!=='Booked')deny('This lead is not booked.',409);
+ const stage=backStage(lead),data={...lead,leadStatus:stage,stage,bookingStatus:'Not booked'};delete data.bookedAt;delete data.stageBeforeBooking;
+ const record=await save(env,'enquiries',data,lead.id,Number(b.version)||0);await audit(env,u,'Removed booking, back to '+stage,record.id);
+ return json({ok:true,stage},200,cors);
 }
