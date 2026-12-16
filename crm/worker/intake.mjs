@@ -38,6 +38,13 @@ export async function intake(req, env, {path, method, all, save, json, fail, pub
       ...(whole(g('bedrooms')) !== undefined ? {bedrooms: whole(g('bedrooms'))} : {}), ...(whole(g('bathrooms')) !== undefined ? {bathrooms: whole(g('bathrooms'))} : {}),
       ...(validDate(g('date')) ? {preferredDate: g('date')} : {}),
     };
+    // The website sends this copy whether or not the Google Sheet save worked, so a visitor who retries
+    // would arrive twice. Same day, same phone or email, same services: keep the first one.
+    const tail = v => String(v || '').replace(/\D/g, '').slice(-10);
+    const repeat = (await all(env, 'enquiries')).some(e => e.source === 'Website Quote Form' && e.receivedAt === body.receivedAt
+      && (body.phone && tail(e.phone) === tail(body.phone) || body.email && String(e.email || '').toLowerCase() === body.email.toLowerCase())
+      && String(e.service || '') === body.service);
+    if (repeat) return json({ok: true, duplicate: true}, 200, cors);
     const lead = await save(env, 'enquiries', normalizeOperation('enquiries', body, {}, site));
     await ensureCustomer(env, lead, context);
     return json({ok: true}, 201, cors);
