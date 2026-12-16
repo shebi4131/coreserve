@@ -397,7 +397,9 @@ tr.row-selected td{background:var(--blue-50)}
 .row-menu-list a:hover,.row-menu-list a:focus-visible{background:var(--surface-2)}
 td.cell-action{width:56px;text-align:right}
 td.cell-action .row-menu{display:inline-flex}
-.picker-extra{display:flex;justify-content:center;padding-top:10px;border-top:1px solid var(--border);margin-top:8px}
+.picker-extra{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;padding:16px 0 4px;border-top:1px solid var(--border);margin-top:10px}
+.picker-extra-note{color:var(--muted);font-size:13.5px}
+.picker-extra .button{min-height:42px;padding:0 18px}
 .picker-extra .text-link{display:inline-flex;align-items:center;gap:6px}
 
 /* ---------- Follow-up done ---------- */
@@ -601,3 +603,12 @@ td.cell-action .row-menu{display:inline-flex}
 /* ---------- Standards ---------- */
 .std-pick{max-width:200px;padding:3px 8px;border:1px solid var(--border);border-radius:8px;background:var(--surface);font:inherit;font-size:12.5px;font-weight:700;color:var(--blue-600);cursor:pointer}
 .std-preview{display:block;max-width:420px;white-space:normal}
+.tpl-src-tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.tpl-src-tabs button{display:inline-flex;align-items:center;gap:7px;min-height:34px;padding:5px 12px;border:1px solid var(--border);border-radius:999px;background:var(--surface);color:var(--text-2);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.tpl-src-tabs button span{min-width:20px;padding:0 6px;border-radius:999px;background:var(--surface-2);color:var(--muted);font-size:11.5px;text-align:center}
+.tpl-src-tabs button small{font-size:11px;font-weight:600;color:var(--green-600,#16a34a)}
+.tpl-src-tabs button.selected{background:var(--navy-900);border-color:var(--navy-900);color:#fff}
+.tpl-src-tabs button.selected small{color:#bbf7d0}
+.tpl-matches-head{margin:2px 6px 4px;font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.tpl-picked{display:flex;align-items:center;gap:10px;margin-bottom:14px;padding:10px 12px;border:1px solid #bfe3cc;border-radius:12px;background:#f0faf4}
+.tpl-picked span{flex:1;display:grid;min-width:0}.tpl-picked small{color:var(--muted)}.tpl-picked em{font-style:normal;font-size:12px;color:var(--muted)}

@@ -172,6 +172,11 @@ function NewTemplateDialog({list, groups, from, onClose, onCreate, busy}) {
   </Dialog>;
 }
 
+const sources = [['lead', 'Leads'], ['booking', 'Bookings'], ['job', 'Jobs']];
+const kindOf = r => r.collection === 'jobs' ? 'job' : r.leadStatus === 'Booked' ? 'booking' : 'lead';
+const kindLabel = r => r.collection === 'jobs' ? 'Job · ' + (r.status || 'Scheduled') : r.leadStatus === 'Booked' ? 'Booking' : 'Lead · ' + (r.leadStatus || 'New');
+/** Which list a template most likely needs. */
+const sourceFor = c => ['Booking'].includes(c) ? 'booking' : ['Team', 'Payment', 'After the job'].includes(c) ? 'job' : 'lead';
 export default function Templates({state, user, refresh}) {
   const notify = useToast(), canEdit = has(user, 'enquiries.edit');
   const saved = (state.templates || []).filter(t => !String(t.key || '').startsWith('__'));
@@ -180,14 +185,17 @@ export default function Templates({state, user, refresh}) {
     return [...merged, ...saved.filter(s => !builtInTemplates.some(b => b.key === s.key)).map(s => ({...s, custom: true}))];
   }, [state.templates]);
   const [active, setActive] = useState(list[0]?.key), tpl = list.find(t => t.key === active) || list[0];
-  const [values, setValues] = useState(() => ({staff: String(user?.name || '').split(' ')[0]})), [recordId, setRecordId] = useState(''), [find, setFind] = useState('');
+  const [values, setValues] = useState(() => ({staff: String(user?.name || '').split(' ')[0]})), [recordId, setRecordId] = useState(''), [find, setFind] = useState(''), [source, setSource] = useState('');
   const [editing, setEditing] = useState(false), [draft, setDraft] = useState(''), [meta, setMeta] = useState({name: '', category: ''}), [creating, setCreating] = useState(null), [busy, setBusy] = useState(false);
   const records = useMemo(() => rowsForOperations(state).sort((a, b) => String(b.receivedAt || b.date || '').localeCompare(String(a.receivedAt || a.date || ''))), [state]);
-  const matches = records.filter(r => [r.name, r.customer, r.ref, r.phone, r.postcode, r.service].join(' ').toLowerCase().includes(find.toLowerCase())).slice(0, 40);
+  const suggested = sourceFor(tpl?.category), src = source || suggested;
+  const counts = Object.fromEntries(sources.map(([k]) => [k, records.filter(r => kindOf(r) === k).length]));
+  const matches = records.filter(r => (find || kindOf(r) === src) && [r.name, r.customer, r.ref, r.phone, r.postcode, r.service, r.email].join(' ').toLowerCase().includes(find.toLowerCase())).slice(0, find ? 40 : 8);
   const record = records.find(r => r.id === recordId);
   const body = editing ? draft : tpl?.body || '';
   const fields = fieldsOf(body), message = fillTemplate(body, values);
   const missing = fields.filter(k => !String(values[k] || '').trim());
+  const filled = fields.length - missing.length;
 
   function pick(r) { setRecordId(r?.id || ''); setValues(r ? autofill(r, state, user) : {staff: String(user?.name || '').split(' ')[0]}); setFind(''); }
   async function act(fn, ok) { if (busy) return; setBusy(true); try { await fn(); await refresh(); notify(ok); return true; } catch (e) { notify(e.message, 'error'); return false; } finally { setBusy(false); } }
@@ -217,11 +225,14 @@ export default function Templates({state, user, refresh}) {
 
       <section className="tpl-fields panel">
         <div className="tpl-source">
-          <span className="tpl-step">1</span><div><strong>Fill from a lead or job</strong><small>{record ? `${record.name || record.customer} · ${record.ref || ''}` : 'Optional: or just type below'}</small></div>
+          <span className="tpl-step">1</span><div><strong>Fill from a lead, booking or job</strong><small>{record ? `${record.name || record.customer} · ${record.ref || ''} · filled ${filled} of ${fields.length} fields` : 'Pick one and every field it has is filled in. The rest you can type.'}</small></div>
           {record && <button className="text-link" onClick={() => pick(null)}>Clear</button>}
         </div>
-        <label className="op-search tpl-find"><Search size={16} /><input type="search" value={find} onChange={e => setFind(e.target.value)} placeholder="Search customer, lead ID, phone or postcode…" aria-label="Find a lead or job" /></label>
-        {find && <div className="tpl-matches">{matches.map(r => <button key={r.id} onClick={() => pick(r)}><UserRound size={15} /><span><strong>{r.name || r.customer}</strong><small>{[r.ref, r.service, r.postcode].filter(Boolean).join(' · ')}</small></span><em>{r.collection === 'jobs' ? 'Job' : r.leadStatus || 'New'}</em></button>)}{!matches.length && <p className="muted">No match.</p>}</div>}
+        {record ? <div className="tpl-picked"><UserRound size={16} /><span><strong>{record.name || record.customer}</strong><small>{[record.ref, record.service, record.postcode, record.date || record.preferredDate].filter(Boolean).join(' · ')}</small></span><em>{kindLabel(record)}</em><button className="button secondary small" onClick={() => setRecordId('')}>Change</button></div> : <>
+        <div className="tpl-src-tabs" role="tablist">{sources.map(([k, label]) => <button key={k} role="tab" aria-selected={src === k} className={src === k ? 'selected' : ''} onClick={() => { setSource(k); setFind(''); }}>{label}<span>{counts[k]}</span>{k === suggested && <small>suggested</small>}</button>)}</div>
+        <label className="op-search tpl-find"><Search size={16} /><input type="search" value={find} onChange={e => setFind(e.target.value)} placeholder="Search name, reference, phone, email or postcode…" aria-label="Find a lead, booking or job" /></label>
+        <div className="tpl-matches">{!find && <p className="tpl-matches-head">Latest {sources.find(x => x[0] === src)[1].toLowerCase()}</p>}{matches.map(r => <button key={r.id} onClick={() => pick(r)}><UserRound size={15} /><span><strong>{r.name || r.customer}</strong><small>{[r.ref, r.service, r.postcode, r.date || r.preferredDate].filter(Boolean).join(' · ')}</small></span><em>{kindLabel(r)}</em></button>)}{!matches.length && <p className="muted">{find ? 'No match.' : 'None yet.'}</p>}</div>
+        </>}
         <div className="tpl-source"><span className="tpl-step">2</span><div><strong>Check the details</strong><small>{missing.length ? `${missing.length} field${missing.length === 1 ? '' : 's'} still empty` : 'All fields filled'}</small></div></div>
         <div className="tpl-inputs">{fields.map(k => <label key={k} className={!String(values[k] || '').trim() ? 'is-empty' : ''}><span>{labels[k] || k}</span>
           {multi.includes(k) ? <textarea rows={k === 'address' ? 3 : 4} value={values[k] || ''} onChange={e => setValues(v => ({...v, [k]: e.target.value}))} /> : <input value={values[k] || ''} onChange={e => setValues(v => ({...v, [k]: e.target.value}))} />}

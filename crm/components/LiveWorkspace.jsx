@@ -501,7 +501,7 @@ export default function LiveWorkspace() {
     </div>
 
     {jobFlow?.step === 'pick' && <LeadPicker title="Create a job from which booking?" eyebrow="STEP 1 · CHOOSE A BOOKING" leads={bookedLeads} empty="No bookings are waiting for a job. Book a lead first, or create a job without a booking." foot="bookings without a job yet" onClose={() => setJobFlow(null)} onPick={lead => setJobFlow({step: 'book', lead})}
-      extra={<button type="button" className="text-link" onClick={() => { setJobFlow(null); showRecord('jobs'); }}><Icon name="Plus" size={15} />Create a job without a booking</button>} />}
+      extra={<><span className="picker-extra-note">No booking for this work?</span><button type="button" className="button" onClick={() => { setJobFlow(null); showRecord('jobs'); }}><Icon name="Plus" size={16} />Create a job without a booking</button></>} />}
     {removing && <RemoveStageDialog lead={removing} what="job" perform={flowPerform} busy={busy} onClose={() => setRemoving(null)} after={() => { if (page === 'jobs' && segments.length > 1) router.push('/bookings'); }} />}
     {jobFlow?.step === 'book' && <BookingDialog lead={jobFlow.lead} state={state} user={user} perform={flowPerform} busy={busy} onClose={() => setJobFlow(null)} />}
     {drawer && <div className={`modal-backdrop${drawer.kind === 'delete' ? ' centered' : ''}`} onMouseDown={e => { if (e.target === e.currentTarget && !busy) setDrawer(null); }}>
