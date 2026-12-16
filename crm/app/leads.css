@@ -589,3 +589,15 @@ td.cell-action .row-menu{display:inline-flex}
 @media (max-width:760px){.nt-panel{position:fixed;left:12px;right:12px;top:calc(var(--topbar-h) + 6px);width:auto}.nt-panel::before{display:none}.tpl-meta{grid-template-columns:1fr}}
 .workspace-footer{flex-wrap:wrap}
 .workspace-footer>span.app-credit:last-child{display:inline;color:var(--muted)}
+
+/* ---------- Email menu (Gmail, Outlook or the email app) ---------- */
+.email-menu{position:relative;display:inline-flex}
+.email-menu>.button{gap:6px}
+.email-menu-list{position:absolute;left:0;bottom:calc(100% + 6px);z-index:70;display:grid;gap:2px;min-width:230px;padding:6px;background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow-lg)}
+.email-menu-list small{padding:6px 10px 4px;font-size:11.5px;color:var(--muted);overflow-wrap:anywhere}
+.email-menu-list a{display:flex;align-items:center;gap:9px;padding:9px 10px;border-radius:8px;font-size:13.5px;font-weight:600;color:var(--text-2);text-decoration:none}
+.email-menu-list a:hover,.email-menu-list a:focus-visible{background:var(--blue-50);color:var(--blue-600)}
+
+/* ---------- Standards ---------- */
+.std-pick{max-width:200px;padding:3px 8px;border:1px solid var(--border);border-radius:8px;background:var(--surface);font:inherit;font-size:12.5px;font-weight:700;color:var(--blue-600);cursor:pointer}
+.std-preview{display:block;max-width:420px;white-space:normal}

@@ -1,7 +1,7 @@
 import {has,need,deny,hydrate} from './access.mjs';
 import {days,slots,financialFields,sensitiveCleanerFields,leadSources,leadStatuses,bookingStatuses,paymentStatuses,cleanerStatuses,outreachStatuses,lostReasons,paymentMethods,paymentsTotal,paymentStatusFor} from '../lib/operations.mjs';
 import {offerStatus} from './portal.mjs';
-import {cleanDoc,docTotals} from '../lib/documents.mjs';
+import {cleanDoc,docTotals,standardPurposes} from '../lib/documents.mjs';
 import {notify,staff,jobChanged} from './notifications.mjs';
 const t=(value,max=1000)=>typeof value==='string'?value.trim().slice(0,max):'';
 function date(v){const value=t(v,10),stamp=Date.parse(value+'T12:00:00Z');if(value&&(!/^\d{4}-\d{2}-\d{2}$/.test(value)||!Number.isFinite(stamp)||new Date(stamp).toISOString().slice(0,10)!==value))deny('Enter a valid date.',400);return value;}
@@ -14,6 +14,7 @@ export function normalizeOperation(kind,b,existing={},u={owner:true}){
  const data={...existing};delete data.id;delete data.version;
  const set=(keys,max=1000)=>{for(const key of keys)if(key in b)data[key]=t(b[key],max);};
  if(kind==='templates'){set(['name','category','key'],120);set(['body'],6000);if(!data.name||!data.body)deny('Template name and message are required.',400);return data;}
+ if(kind==='standards'){set(['name'],120);set(['notes'],1000);set(['items'],6000);data.purpose=choice(b.purpose??data.purpose,standardPurposes.map(p=>p[0]),'included');data.active=b.active===undefined?data.active!==false:b.active===true;if(!data.name||!data.items)deny('Name and text are required.',400);return data;}
  if(['services','propertyTypes','areas'].includes(kind)){
   set(['name','notes','website','postcodes']);if(!data.name)deny('Name is required.',400);data.active=b.active===undefined?data.active!==false:b.active===true;
   if(kind==='services'&&'startingPricePence' in b)data.startingPricePence=amount(b.startingPricePence);
@@ -87,9 +88,9 @@ export async function operations(req,env,u,context){
   const record=await save(env,'jobs',data,existing.id,Number(b.version)||0);await rememberOptions(env,record,context);await audit(env,u,'Updated job commercial details',record.id);return json(redact(u,record,'jobs'),200,cors);
  }
  if(path==='/api/customers/sync'&&method==='POST'){need(u,'customers.view');need(u,'customers.create');const added=await syncCustomers(env,context);await audit(env,u,'Added '+added+' customers from leads');return json({added},200,cors);}
- const match=path.match(/^\/api\/records\/(cleaners|agents|services|propertyTypes|areas|enquiries|templates)(?:\/([^/]+))?$/);
+ const match=path.match(/^\/api\/records\/(cleaners|agents|services|propertyTypes|areas|standards|enquiries|templates)(?:\/([^/]+))?$/);
  if(!match||!['POST','PATCH','DELETE'].includes(method))return null;
- const [,kind,key]=match,group=['services','propertyTypes','areas'].includes(kind)?'catalog':kind;
+ const [,kind,key]=match,group=['services','propertyTypes','areas','standards'].includes(kind)?'catalog':kind;
  if(kind==='templates'){need(u,'enquiries.view');need(u,'enquiries.edit');}else{need(u,group+'.view');need(u,kind==='enquiries'?'enquiries.'+(method==='POST'?'create':method==='DELETE'?'delete':'edit'):group+'.manage');}
  if(method==='POST'&&key||method!=='POST'&&!key)deny('Invalid record URL.',400);
  const existing=key?await one(env,key,kind):null;if(key&&!existing)deny('Record not found.',404);

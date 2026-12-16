@@ -9,7 +9,7 @@ import {has} from '../lib/permissions.mjs';
 import {company, docTotals, lines, money} from '../lib/documents.mjs';
 import {rowsForOperations} from '../lib/operations.mjs';
 import {useToast} from './Toaster';
-import {whatsappLink} from './Documents';
+import {EmailButton, whatsappLink} from './Documents';
 
 export const builtInTemplates = [
   {key: 'first-followup', category: 'Follow-up', name: 'First reply: ask for details', body: `Hi {customer}, it's {staff} from Coreserve Facilities Group!
@@ -236,7 +236,7 @@ export default function Templates({state, user, refresh}) {
         <div className="tpl-actions">
           <button className="button" onClick={copy}><ClipboardCopy size={16} />Copy message</button>
           <a className="button secondary wa" href={whatsappLink(phone, message)} target="_blank" rel="noreferrer"><MessageCircle size={16} />WhatsApp{phone ? '' : ' (choose chat)'}</a>
-          <a className="button secondary" href={`mailto:${encodeURIComponent(record?.email || '')}?subject=${encodeURIComponent(tpl?.name + ' – ' + company.name)}&body=${encodeURIComponent(message)}`}><Mail size={16} />Email</a>
+          <EmailButton to={record?.email || values.email || ''} subject={tpl?.name + ' – ' + company.name} body={message} />
         </div>
         {canEdit && <div className="tpl-edit panel">
           {!editing ? <div className="tpl-edit-row"><span className="muted">Change the wording for everyone, or copy this one into a new template. Use {'{field}'} for parts that change.</span><span className="tpl-edit-buttons"><button className="button secondary" onClick={() => startEdit()}><Pencil size={15} />Edit template</button><button className="button secondary" onClick={() => setCreating({from: tpl})}><CopyPlus size={15} />Duplicate</button></span></div>

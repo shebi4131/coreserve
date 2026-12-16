@@ -3,7 +3,7 @@
 // The printed layout follows the company's existing invoice (logo, address, item table, balance, payment details).
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
-import {Check, Copy, Send, FileText, Image as ImageIcon, Mail, MessageCircle, Minus, Pencil, Plus, Printer, Share2, Trash2, X} from 'lucide-react';
+import {Check, ChevronDown, Copy, Send, FileText, Image as ImageIcon, Mail, MessageCircle, Minus, Pencil, Plus, Printer, Share2, Trash2, X} from 'lucide-react';
 import {api} from '../lib/api';
 import {has} from '../lib/permissions.mjs';
 import {ukToday} from '../lib/operations.mjs';
@@ -26,6 +26,43 @@ export function nextNumber(kind, state) {
   const next = Math.max(kind === 'invoice' ? 109 : 0, ...used) + 1;
   return prefix + String(next).padStart(5, '0');
 }
+/**
+ * Email: a plain mailto link does nothing when the computer has no email app set up, so this offers
+ * Gmail and Outlook in the browser as well as the email app.
+ */
+export function EmailButton({to = '', subject = '', body = ''}) {
+  const [open, setOpen] = useState(false), box = useRef(null), e = encodeURIComponent;
+  useEffect(() => {
+    if (!open) return;
+    const close = ev => { if (!box.current?.contains(ev.target)) setOpen(false); }, esc = ev => { if (ev.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', close); document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); };
+  }, [open]);
+  const links = [
+    ['Gmail', `https://mail.google.com/mail/?view=cm&fs=1&to=${e(to)}&su=${e(subject)}&body=${e(body)}`, true],
+    ['Outlook', `https://outlook.office.com/mail/deeplink/compose?to=${e(to)}&subject=${e(subject)}&body=${e(body)}`, true],
+    ['Email app on this computer', `mailto:${e(to)}?subject=${e(subject)}&body=${e(body)}`, false],
+  ];
+  return <div className="email-menu" ref={box}>
+    <button type="button" className="button secondary" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}><Mail size={16} />Email<ChevronDown size={14} /></button>
+    {open && <div className="email-menu-list" role="menu">
+      {to ? <small>To {to}</small> : <small>No customer email saved. Type it in the email.</small>}
+      {links.map(([label, href, web]) => <a key={label} role="menuitem" href={href} target={web ? '_blank' : undefined} rel="noreferrer" onClick={() => setOpen(false)}><Mail size={15} />{label}</a>)}
+    </div>}
+  </div>;
+}
+
+/** "Insert standard" for one quote field: the active lists for that use from Catalogue → Standards (the built-in list if none yet). */
+function StandardInsert({state, purpose, value, onInsert, inline = false}) {
+  const lists = (state?.standards || []).filter(x => x.active !== false && (x.purpose || 'included') === purpose);
+  const options = lists.length ? lists : purpose === 'included' ? [{id: 'builtin', name: 'Standard list', items: STANDARD_INCLUDED}] : [];
+  if (!options.length) return null;
+  const add = item => { const text = inline ? item.items.split('\n').map(l => l.trim()).filter(Boolean).join(', ') : item.items.trim(); onInsert(value ? value + (inline ? ', ' : '\n') + text : text); };
+  if (options.length === 1) return <button type="button" className="text-link" onClick={() => add(options[0])}>Insert standard{purpose === 'included' ? ' list' : ''}</button>;
+  return <select className="std-pick" aria-label="Insert a standard list" value="" onChange={e => { const item = options.find(o => o.id === e.target.value); if (item) add(item); }}>
+    <option value="">Insert standard…</option>{options.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}</select>;
+}
+
 const customerOf = r => ({name: r.name || r.customer || '', phone: r.phone || '', email: r.email || '', address: [r.address, r.postcode].filter(Boolean).join('\n')});
 function catalogueItems(record, state) {
   const wanted = String(record.service || '').split(',').map(s => s.trim()).filter(Boolean);
@@ -164,7 +201,7 @@ export function ShareBar({kind, doc, record, paidPence = 0, compact = false}) {
     <button type="button" className="button secondary" disabled={!!busy} onClick={() => image(false)}><ImageIcon size={16} />{busy ? 'Creating…' : 'Image'}</button>
     {typeof navigator !== 'undefined' && navigator.canShare && <button type="button" className="button secondary" disabled={!!busy} onClick={() => image(true)}><Share2 size={16} />Share image</button>}
     <a className="button secondary wa" href={whatsappLink(phone, text)} target="_blank" rel="noreferrer" aria-disabled={!phone} onClick={e => { if (!phone) { e.preventDefault(); notify('Add the customer phone number first.', 'error'); } }}><MessageCircle size={16} />WhatsApp</a>
-    <a className="button secondary" href={`mailto:${encodeURIComponent(email || '')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text + '\n\n(The PDF is attached.)')}`}><Mail size={16} />Email</a>
+    <EmailButton to={email || ''} subject={subject} body={text + '\n\n(Please find the PDF attached.)'} />
     <button type="button" className="button secondary" onClick={copy}><Copy size={16} />Copy text</button>
   </div>;
 }
@@ -275,11 +312,11 @@ export function DocumentBuilder({kind, record, state, user, perform, busy, onClo
         <section className="doc-card"><h3>{isQuote ? 'What the customer sees' : 'Notes & payment'}</h3>
           <div className="doc-grid">
             <label className="span-2"><span>Message opening (WhatsApp / email)</span><textarea rows={2} value={f.intro} onChange={e => set('intro', e.target.value)} /></label>
-            {isQuote && <label className="span-2"><span className="doc-label-row">What's included (one per line)<button type="button" className="text-link" onClick={() => set('included', f.included ? f.included + '\n' + STANDARD_INCLUDED : STANDARD_INCLUDED)}>Insert standard list</button></span><textarea rows={6} value={f.included} onChange={e => set('included', e.target.value)} /></label>}
-            {isQuote && <label className="span-2"><span>Optional extras</span><input value={f.extras} onChange={e => set('extras', e.target.value)} placeholder="e.g. Oven deep clean £35, fridge/freezer £25" /></label>}
+            {isQuote && <label className="span-2"><span className="doc-label-row">What's included (one per line)<StandardInsert state={state} purpose="included" value={f.included} onInsert={v => set('included', v)} /></span><textarea rows={6} value={f.included} onChange={e => set('included', e.target.value)} /></label>}
+            {isQuote && <label className="span-2"><span className="doc-label-row">Optional extras<StandardInsert state={state} purpose="extras" value={f.extras} inline onInsert={v => set('extras', v)} /></span><input value={f.extras} onChange={e => set('extras', e.target.value)} placeholder="e.g. Oven deep clean £35, fridge/freezer £25" /></label>}
             {!isQuote && <label className="span-2"><span className="doc-label-row">Payment details (one per line, “Label: value”)<button type="button" className="text-link" disabled={busy || !f.payment.trim()} onClick={savePayment}>Save as default</button></span><textarea rows={5} value={f.payment} onChange={e => set('payment', e.target.value)} placeholder={'Name: Coreserve Facilities Group Ltd\nSort code: …\nAccount number: …'} /></label>}
-            <label className="span-2"><span>Notes</span><textarea rows={2} value={f.notes} onChange={e => set('notes', e.target.value)} /></label>
-            <label className="span-2"><span>Terms / small print</span><textarea rows={2} value={f.terms} onChange={e => set('terms', e.target.value)} /></label>
+            <label className="span-2"><span className="doc-label-row">Notes<StandardInsert state={state} purpose="notes" value={f.notes} onInsert={v => set('notes', v)} /></span><textarea rows={2} value={f.notes} onChange={e => set('notes', e.target.value)} /></label>
+            <label className="span-2"><span className="doc-label-row">Terms / small print<StandardInsert state={state} purpose="terms" value={f.terms} onInsert={v => set('terms', v)} /></span><textarea rows={2} value={f.terms} onChange={e => set('terms', e.target.value)} /></label>
           </div>
         </section>
       </div>

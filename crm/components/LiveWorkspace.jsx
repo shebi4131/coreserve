@@ -29,6 +29,8 @@ import {Avatar, Badge, Empty, Field, Icon, PageHeading} from './ui';
 import {DeliveryFields, JobBusinessFields, MoneyFields, PaymentsPanel, readOperationForm} from './OperationFields';
 import {finance, gbp} from '../lib/operations.mjs';
 
+/** Coverage, travel and availability only matter for cleaners (people who do the work, not the office). */
+const isCleaner = p => p?.roleId === 'cleaner' || (!p?.owner && (p?.permissions || []).includes('jobs.work') && !(p?.permissions || []).includes('jobs.view_all'));
 const empty = {jobs: [], team: [], customers: [], properties: [], enquiries: [], evidence: [], issues: [], locations: [], audit: [], roles: [], cleaners: [], agents: [], services: [], areas: [], propertyTypes: [], options: [], portalRequests: []};
 const stages = ['Unassigned', 'Assigned', 'In progress', 'Awaiting review', 'Completed', 'Cancelled', 'Re-clean requested'];
 const today = () => new Date().toLocaleDateString('en-CA', {timeZone: 'Europe/London'});
@@ -404,11 +406,11 @@ export default function LiveWorkspace() {
               <PagedGrid items={state.team} label="accounts" render={t => <article className="panel padded person-card" key={t.id}>
                 <div className="person-top"><Avatar name={t.name} size="large" /><div><h2>{t.name}</h2><p>{t.email}</p></div></div>
                 <div className="badge-row"><Badge>{t.role}</Badge><Badge>{t.status || 'Active'}</Badge></div>
-                <dl className="record-detail">
+                {isCleaner(t) && <dl className="record-detail">
                   <div><dt>Coverage</dt><dd>{t.profile?.coverage || 'Not set'}</dd></div>
                   <div><dt>Travel</dt><dd>{t.profile?.travel || 'Not set'}</dd></div>
                   <div><dt>Availability</dt><dd>{t.profile?.availability || 'Not set'}</dd></div>
-                </dl>
+                </dl>}
                 {has(user, 'users.manage') && <Link className="button secondary" href="/access/?tab=users">Manage access</Link>}
               </article>} />
             </>}
@@ -449,11 +451,13 @@ export default function LiveWorkspace() {
                       <label className="field"><span>Email</span><input value={user.email} readOnly /></label>
                       <label className="field"><span>Role</span><input value={user.role} readOnly /></label>
                     </div>
-                    <div className="form-row">
-                      <Field name="coverage" label="Areas / postcodes I cover" value={user.profile?.coverage} />
-                      <Field name="travel" label="Means of travel" value={user.profile?.travel} />
-                    </div>
-                    <Field name="availability" label="Weekly availability (days and times)" type="textarea" value={user.profile?.availability} />
+                    {isCleaner(user) ? <>
+                      <div className="form-row">
+                        <Field name="coverage" label="Areas / postcodes I cover" value={user.profile?.coverage} />
+                        <Field name="travel" label="Means of travel" value={user.profile?.travel} />
+                      </div>
+                      <Field name="availability" label="Weekly availability (days and times)" type="textarea" value={user.profile?.availability} />
+                    </> : <>{['coverage', 'travel', 'availability'].map(k => <input key={k} type="hidden" name={k} value={user.profile?.[k] || ''} />)}</>}
                   </section>
                   <section className="panel padded">
                     <div className="section-title"><span className="section-icon"><Icon name="ShieldCheck" size={18} /></span><div><h2>Security</h2><p>Leave blank to keep your current password. Changing it signs you out everywhere.</p></div></div>

@@ -1,6 +1,8 @@
 // Quotes and invoices: one document shape, shared by the CRM screens and the Worker.
 // Money is held in pence. Percent adjustments apply to the item subtotal.
 
+/** Standard lists kept in Catalogue → Standards and inserted into quotes. */
+export const standardPurposes = [['included', 'What’s included'], ['extras', 'Optional extras'], ['terms', 'Terms / small print'], ['notes', 'Notes'], ['other', 'Other']];
 export const company = {
   name: 'Coreserve Facilities Group',
   legalName: 'Coreserve Facilities Group Ltd',
