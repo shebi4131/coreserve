@@ -789,3 +789,9 @@ dl.record-detail dd{margin:0;overflow-wrap:anywhere}
 .sidebar{overflow:hidden}
 .sidebar nav{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:#ffffff24 transparent;margin-inline:-14px;padding-inline:14px}
 .sidebar-bottom{flex-shrink:0}
+.op-tabs-row{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:18px}
+.op-tabs-row .op-tabs{margin-bottom:0}
+.notice-actions:empty{display:none}.notice-actions{margin-top:8px}
+.person-card>.badge-row{margin-bottom:18px}
+.person-card>.record-detail{margin:0 0 18px}
+.person-card>.button{margin-top:auto;align-self:flex-start;min-width:150px}

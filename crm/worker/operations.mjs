@@ -14,6 +14,7 @@ export function normalizeOperation(kind,b,existing={},u={owner:true}){
  const data={...existing};delete data.id;delete data.version;
  const set=(keys,max=1000)=>{for(const key of keys)if(key in b)data[key]=t(b[key],max);};
  if(kind==='templates'){set(['name','category','key'],120);set(['body'],6000);if(!data.name||!data.body)deny('Template name and message are required.',400);return data;}
+ if(kind==='priceSections'){set(['name'],120);set(['columns'],400);set(['rows'],8000);set(['footnote'],2000);data.order=number(b.order??data.order,999)??0;data.numbered=b.numbered===undefined?data.numbered!==false:b.numbered!==false&&b.numbered!=='false';data.active=b.active===undefined?data.active!==false:b.active===true;if(!data.name||!data.rows)deny('Section title and rows are required.',400);return data;}
  if(kind==='standards'){set(['name'],120);set(['notes'],1000);set(['items'],6000);data.purpose=choice(b.purpose??data.purpose,standardPurposes.map(p=>p[0]),'included');data.active=b.active===undefined?data.active!==false:b.active===true;if(!data.name||!data.items)deny('Name and text are required.',400);return data;}
  if(['services','propertyTypes','areas'].includes(kind)){
   set(['name','notes','website','postcodes']);if(!data.name)deny('Name is required.',400);data.active=b.active===undefined?data.active!==false:b.active===true;
@@ -88,9 +89,9 @@ export async function operations(req,env,u,context){
   const record=await save(env,'jobs',data,existing.id,Number(b.version)||0);await rememberOptions(env,record,context);await audit(env,u,'Updated job commercial details',record.id);return json(redact(u,record,'jobs'),200,cors);
  }
  if(path==='/api/customers/sync'&&method==='POST'){need(u,'customers.view');need(u,'customers.create');const added=await syncCustomers(env,context);await audit(env,u,'Added '+added+' customers from leads');return json({added},200,cors);}
- const match=path.match(/^\/api\/records\/(cleaners|agents|services|propertyTypes|areas|standards|enquiries|templates)(?:\/([^/]+))?$/);
+ const match=path.match(/^\/api\/records\/(cleaners|agents|services|propertyTypes|areas|standards|priceSections|enquiries|templates)(?:\/([^/]+))?$/);
  if(!match||!['POST','PATCH','DELETE'].includes(method))return null;
- const [,kind,key]=match,group=['services','propertyTypes','areas','standards'].includes(kind)?'catalog':kind;
+ const [,kind,key]=match,group=['services','propertyTypes','areas','standards','priceSections'].includes(kind)?'catalog':kind;
  if(kind==='templates'){need(u,'enquiries.view');need(u,'enquiries.edit');}else{need(u,group+'.view');need(u,kind==='enquiries'?'enquiries.'+(method==='POST'?'create':method==='DELETE'?'delete':'edit'):group+'.manage');}
  if(method==='POST'&&key||method!=='POST'&&!key)deny('Invalid record URL.',400);
  const existing=key?await one(env,key,kind):null;if(key&&!existing)deny('Record not found.',404);

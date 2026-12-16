@@ -86,7 +86,7 @@ export default {async fetch(req,env,ctx){
    result.team=has(u,'team.view')||has(u,'users.manage')||has(u,'jobs.assign')?users:users.filter(p=>p.id===u.id||jobs.some(j=>j.cleaner===p.id||j.supervisor===p.id)).map(p=>({id:p.id,name:p.name,role:p.role,roleId:p.roleId,status:p.status}));
    result.cleaners=has(u,'cleaners.view')?(await all(env,'cleaners')).map(r=>redact(u,r,'cleaners')):has(u,'jobs.assign')?(await all(env,'cleaners')).map(r=>({id:r.id,name:r.name,phone:r.phone,cleanerStatus:r.cleanerStatus})):[];
    result.agents=has(u,'agents.view')?await all(env,'agents'):[];
-   for(const kind of ['services','propertyTypes','areas','standards'])result[kind]=has(u,'catalog.view')||has(u,'jobs.create')||has(u,'jobs.edit')||has(u,'enquiries.view')||has(u,'portal.contract')?await all(env,kind):[];
+   for(const kind of ['services','propertyTypes','areas','standards','priceSections'])result[kind]=has(u,'catalog.view')||has(u,'jobs.create')||has(u,'jobs.edit')||has(u,'enquiries.view')||has(u,'portal.contract')?await all(env,kind):[];
    result.roles=has(u,'roles.manage')||has(u,'users.manage')?await getRoles(env):[];
    result.options=await all(env,'options');result.templates=has(u,'enquiries.view')?await all(env,'templates'):[];result.portalRequests=await contractorRequests(env,u,all);
    result.audit=(await env.DB.prepare('SELECT audit.*, users.name FROM audit JOIN users ON actor=users.id ORDER BY created DESC LIMIT 100').all()).results.filter(a=>has(u,'jobs.view_all')||a.actor===u.id||ids.has(a.record_id));
