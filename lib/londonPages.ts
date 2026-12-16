@@ -1,7 +1,11 @@
 import { PRICES } from "@/lib/prices";
 
-/** London service landing pages, served at /london/[slug]. */
-export type LondonPage = {
+/** Service-in-a-town landing pages. London ones are served at /london/[slug]. */
+export type LocalPage = {
+  /** Postcode districts shown as pills (defaults to the area's postcode areas). */
+  postcodes?: readonly string[];
+  /** Extra internal links shown with the related services. */
+  related?: readonly { href: string; label: string; detail: string }[];
   slug: string;
   /** Main service page this landing page supports. */
   serviceSlug: string;
@@ -24,11 +28,12 @@ export type LondonPage = {
   faqs: readonly { question: string; answer: string }[];
   blog?: { href: string; label: string };
 };
+export type LondonPage = LocalPage;
 
-const quoteSteps = (what: string) => [
+export const quoteSteps = (what: string, team = "London") => [
   { title: "Send the details", detail: `Your postcode, the property size and ${what}. A few photos help us price it accurately.` },
   { title: "Get an itemised quote", detail: "Every part of the job is listed with its price, so you can add or drop extras before you book." },
-  { title: "We clean to a checklist", detail: "Our London team works room by room to an agreed checklist, with parking and access sorted in advance." },
+  { title: "We clean to a checklist", detail: `Our ${team} team works room by room to an agreed checklist, with parking and access sorted in advance.` },
   { title: "Photos the same day", detail: "You get completion photos and a short written summary, ready to forward to your agent, landlord or guest." },
 ] as const;
 
@@ -43,7 +48,7 @@ export const londonPages: readonly LondonPage[] = [
     seoTitle: "End of Tenancy Cleaning London | From £110, Itemised Quotes",
     metaDescription: `End of tenancy cleaning across London from £${PRICES.endOfTenancy}. Cleaned to your check-in inventory, oven and carpet add-ons, photos sent the same day.`,
     eyebrow: "London move-out cleaning",
-    lead: "Moving out of a London flat or house? We clean it to the standard in your check-in inventory, so the check-out goes smoothly and your deposit comes back in full.",
+    lead: "Moving out of a London flat or house? We clean it to the standard in your check-in inventory, so the check-out goes as smoothly as possible.",
     priceFrom: PRICES.endOfTenancy,
     introTitle: "A move-out clean that matches your inventory.",
     intro: [

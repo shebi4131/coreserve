@@ -64,6 +64,9 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
   const sidebarServices = [...relatedServices, ...services.filter((service) => !relatedServices.some((related) => related.slug === service.slug))].slice(0, 4);
   const morePosts = allPosts.filter((candidate) => candidate.slug !== post.slug).slice(0, 3);
   const shareUrl = post.canonicalUrl || canonicalUrl(`/blog/${post.slug}`);
+  const topic = `${post.title} ${post.slug}`.toLowerCase();
+  // Point checklist-style articles at the main checklist page, so the two do not compete in search.
+  const guide = /deep.?clean/.test(topic) ? { href: "/deep-cleaning-checklist", label: "Deep cleaning checklist: room by room, printable" } : /tenancy|move.?out/.test(topic) ? { href: "/end-of-tenancy-cleaning-checklist", label: "End of tenancy cleaning checklist: room by room, printable" } : null;
 
   return (
     <main id="main-content">
@@ -87,6 +90,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
 
         <div className="shell article-layout">
           <div className="article-body">
+            {guide ? <Link className="article-guide-callout" href={guide.href}><BookOpenText size={20} /><span><small>Full checklist</small><strong>{guide.label}</strong></span><ArrowRight size={18} /></Link> : null}
             <PortableArticle value={post.body || []} />
             <ArticleShare title={post.title} url={shareUrl} />
           </div>

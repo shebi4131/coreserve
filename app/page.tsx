@@ -10,8 +10,8 @@ import { londonPages } from "@/lib/londonPages";
 import { canonicalUrl, siteConfig } from "@/lib/site";
 
 export const metadata: Metadata = {
-  title: { absolute: "Cleaning Company | Preston, Manchester, Liverpool & London" },
-  description: "End of tenancy from £110, deep, office, Airbnb and oven cleaning by our own teams in Preston, Lancashire, Manchester, Liverpool and London. Open 7 days.",
+  title: { absolute: "Cleaning Company Preston & Lancashire | Coreserve Facilities" },
+  description: "Preston cleaning company at 131 Bootle Street. End of tenancy from £110, deep, office and commercial cleaning across Lancashire, plus Manchester, Liverpool and London.",
   alternates: { canonical: "/" },
   openGraph: {
     images: [{ url: "/images/home/home-hero.jpeg", width: 1312, height: 816, alt: "Coreserve cleaning team preparing a UK property" }],

@@ -239,6 +239,7 @@ export default function DeepCleaningChecklistPage() {
             </ul>
             <Link className="button button--primary" href="/quote?service=deep-move-cleaning">Get a free deep clean quote <ArrowRight size={18} /></Link>
             <Link className="text-link" href="/services/deep-move-cleaning">About our deep cleaning service <ArrowRight size={16} /></Link>
+            <Link className="text-link" href="/preston/deep-cleaning">Deep cleaning in Preston <ArrowRight size={16} /></Link>
           </aside>
         </div>
       </section>
