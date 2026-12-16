@@ -138,6 +138,10 @@ export function QuoteForm({ variant = "contact", serviceSlug, serviceTitle, defa
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 25000);
 
+    // Copy to the CRM dashboard straight away, independent of the Google Sheet. If the sheet fails
+    // the lead still reaches the CRM; the CRM skips same-day repeats when the visitor retries.
+    sendToCrm("quote", payload);
+
     try {
       // Readable (CORS) request so the Apps Script reply can be checked. A URL-encoded body is a
       // "simple" request, so no preflight is sent; Apps Script answers with Access-Control-Allow-Origin: *.
@@ -145,7 +149,6 @@ export function QuoteForm({ variant = "contact", serviceSlug, serviceTitle, defa
       if (!(await webhookConfirmedSave(response))) {
         throw new Error(`Enquiry webhook did not confirm the save (HTTP ${response.status}).`);
       }
-      sendToCrm("quote", payload);
       trackQuoteLead();
       formElement.reset();
       setSelectedServices(serviceSlug ? serviceDefaults[serviceSlug] ?? [] : []);
