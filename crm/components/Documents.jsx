@@ -141,7 +141,7 @@ ${doc.notes ? `<div style="margin-top:16px;white-space:pre-line">${esc(doc.notes
 ${doc.terms ? `<div style="margin-top:14px;color:#6b7280;font-size:12px;white-space:pre-line">${esc(doc.terms)}</div>` : ''}
 ${sign}
 <div style="flex:1;min-height:24px"></div>
-<div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start">${pay.length ? `<div style="${box}"><div style="font-size:14px;font-weight:700;margin-bottom:8px">Bank details</div><table style="width:100%;border-collapse:collapse">${[...pay, ['Reference', doc.number]].map(([k, v]) => `<tr><td style="padding:3px 0;color:#333">${esc(k)}</td><td style="padding:3px 0;text-align:right">${esc(v)}</td></tr>`).join('')}</table></div>` : '<div></div>'}
+<div style="display:grid;grid-template-columns:1.12fr 1fr;gap:22px;align-items:start">${pay.length ? `<div style="${box}"><div style="font-size:14px;font-weight:700;margin-bottom:8px">Bank details</div><table style="width:100%;border-collapse:collapse">${[...pay, ['Reference', doc.number]].map(([k, v]) => `<tr><td style="padding:3px 12px 3px 0;color:#333;white-space:nowrap">${esc(k)}</td><td style="padding:3px 0;text-align:right;white-space:nowrap">${esc(v)}</td></tr>`).join('')}</table></div>` : '<div></div>'}
 <div style="${box};text-align:center;padding:18px 20px"><div style="font-weight:700;font-size:14px">${isQuote ? 'Ready to book? Just reply to confirm.' : 'Thank you for choosing Coreserve.'}</div><div style="color:#333;margin-top:10px">${esc(company.phone)} · ${esc(company.web)}</div></div></div>
 </div>`;
 }
