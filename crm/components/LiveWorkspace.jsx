@@ -38,8 +38,8 @@ const today = () => new Date().toLocaleDateString('en-CA', {timeZone: 'Europe/Lo
 const navGroups = [
   ['Leads', ['leads', 'enquiries', 'pipeline', 'followups', 'lead-reports']],
   ['Quotes → Bookings → Jobs', ['quotes', 'bookings', 'jobs', 'invoices']],
-  ['Customers & messages', ['customers', 'templates']],
   ['Jobs & delivery', ['dashboard', 'schedule', 'tracker', 'locations', 'reports']],
+  ['Customers & messages', ['customers', 'templates']],
   ['Subcontractor portal', ['portal-jobs']],
   ['Contractor portal', ['portal-requests', 'portal-new']],
   ['Other', ['cleaners', 'agents', 'catalog']],
