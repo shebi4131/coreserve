@@ -7,7 +7,7 @@ import {Check, ChevronDown, Copy, Send, FileText, Image as ImageIcon, Mail, Mess
 import {api} from '../lib/api';
 import {has} from '../lib/permissions.mjs';
 import {ukToday} from '../lib/operations.mjs';
-import {bankDetails, company, datedNumber, docText, docTotals, invoiceStatuses, lines, longDate, money, paymentLine, paymentTerms, quoteStatuses} from '../lib/documents.mjs';
+import {bankDetails, billingLabels, billingOptions, company, datedNumber, docText, docTotals, invoiceStatuses, lines, longDate, money, paymentLine, paymentTerms, priceColumns, quoteStatuses, weekdayDate} from '../lib/documents.mjs';
 import {useToast} from './Toaster';
 
 const LOGO = '/brand/coreserve-logo-doc.png';
@@ -28,12 +28,19 @@ export const nextNumber = (kind, state, day = ukToday(), exceptId) => datedNumbe
  * Gmail and Outlook in the browser as well as the email app.
  */
 export function EmailButton({to = '', subject = '', body = ''}) {
-  const [open, setOpen] = useState(false), box = useRef(null), e = encodeURIComponent;
+  const [open, setOpen] = useState(false), [pos, setPos] = useState(null), box = useRef(null), list = useRef(null), e = encodeURIComponent;
+  // The menu floats above everything (so dialogs never cut it off) and opens down or up, wherever there is room.
+  function toggle() {
+    if (open) { setOpen(false); return; }
+    const r = box.current.getBoundingClientRect(), width = 240, left = Math.max(8, Math.min(r.left, innerWidth - width - 8));
+    setPos(innerHeight - r.bottom >= 200 || r.top < 200 ? {left, top: r.bottom + 6, width} : {left, bottom: innerHeight - r.top + 6, width});
+    setOpen(true);
+  }
   useEffect(() => {
     if (!open) return;
-    const close = ev => { if (!box.current?.contains(ev.target)) setOpen(false); }, esc = ev => { if (ev.key === 'Escape') setOpen(false); };
-    document.addEventListener('mousedown', close); document.addEventListener('keydown', esc);
-    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); };
+    const close = ev => { if (!box.current?.contains(ev.target) && !list.current?.contains(ev.target)) setOpen(false); }, esc = ev => { if (ev.key === 'Escape') setOpen(false); }, away = ev => { if (!list.current?.contains(ev.target)) setOpen(false); };
+    document.addEventListener('mousedown', close); document.addEventListener('keydown', esc); addEventListener('resize', away); document.addEventListener('scroll', away, true);
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); removeEventListener('resize', away); document.removeEventListener('scroll', away, true); };
   }, [open]);
   const links = [
     ['Gmail', `https://mail.google.com/mail/?view=cm&fs=1&to=${e(to)}&su=${e(subject)}&body=${e(body)}`, true],
@@ -41,11 +48,11 @@ export function EmailButton({to = '', subject = '', body = ''}) {
     ['Email app on this computer', `mailto:${e(to)}?subject=${e(subject)}&body=${e(body)}`, false],
   ];
   return <div className="email-menu" ref={box}>
-    <button type="button" className="button secondary" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}><Mail size={16} />Email<ChevronDown size={14} /></button>
-    {open && <div className="email-menu-list" role="menu">
+    <button type="button" className="button secondary" aria-haspopup="menu" aria-expanded={open} onClick={toggle}><Mail size={16} />Email<ChevronDown size={14} /></button>
+    {open && pos && createPortal(<div className="email-menu-list" role="menu" ref={list} style={pos}>
       {to ? <small>To {to}</small> : <small>No customer email saved. Type it in the email.</small>}
       {links.map(([label, href, web]) => <a key={label} role="menuitem" href={href} target={web ? '_blank' : undefined} rel="noreferrer" onClick={() => setOpen(false)}><Mail size={15} />{label}</a>)}
-    </div>}
+    </div>, document.body)}
   </div>;
 }
 
@@ -95,33 +102,47 @@ export function draftDoc(kind, record, state) {
 /** The printable page, as an HTML string with inline styles (used for the preview, PDF and image). */
 export function docHtml(kind, doc, {logo = LOGO, paidPence = 0} = {}) {
   const t = docTotals(doc), isQuote = kind === 'quote', paid = isQuote ? 0 : Math.min(paidPence, t.total);
-  const row = (k, v, strong) => `<tr><td style="padding:9px 0;border-bottom:1px solid #e5e7eb;color:${strong ? '#111' : '#444'};${strong ? 'font-size:17px;' : ''}">${esc(k)}</td><td style="padding:9px 0;border-bottom:1px solid #e5e7eb;text-align:right;${strong ? 'font-size:17px;font-weight:600;' : ''}">${esc(v)}</td></tr>`;
-  const due = isQuote ? (doc.validUntil ? ['Valid until', longDate(doc.validUntil)] : null) : (paymentLine(doc) ? ['Payment', paymentLine(doc)] : null);
-  const meta = [row(isQuote ? 'Quote number' : 'Invoice number', doc.number || '—', true), row(isQuote ? 'Quote date' : 'Invoice date', longDate(doc.issuedAt) || '—'), doc.serviceDate && row('Service date', longDate(doc.serviceDate)), due && row(...due), doc.fromQuote && !isQuote && row('Quote reference', doc.fromQuote)].filter(Boolean).join('');
-  const items = t.items.map(i => `<tr><td style="padding:12px 8px;border-bottom:1px solid #e5e7eb;vertical-align:top">${esc(i.name)}${i.details ? `<div style="color:#9ca3af;font-size:12px;margin-top:3px;white-space:pre-line">${esc(i.details)}</div>` : ''}</td><td style="padding:12px 8px;border-bottom:1px solid #e5e7eb;text-align:center;vertical-align:top">${esc(i.qty)}</td><td style="padding:12px 8px;border-bottom:1px solid #e5e7eb;text-align:right;vertical-align:top">${shortMoney(i.unitPence)}</td><td style="padding:12px 8px;border-bottom:1px solid #e5e7eb;text-align:right;vertical-align:top">${shortMoney(i.totalPence)}</td></tr>`).join('');
+  const [per, totalLabel] = billingLabels(doc), [qtyHead, unitHead] = priceColumns(doc);
+  const line = 'border-bottom:1px solid #e5e7eb';
+  const row = (k, v, strong) => `<tr><td style="padding:9px 0;${line};color:${strong ? '#111' : '#444'};${strong ? 'font-size:17px;' : ''}">${esc(k)}</td><td style="padding:9px 0;${line};text-align:right;${strong ? 'font-size:17px;font-weight:700;' : ''}">${esc(v)}</td></tr>`;
+  const meta = [
+    row(isQuote ? 'Quote number' : 'Invoice number', doc.number || '—', true),
+    row(isQuote ? 'Quote date' : 'Invoice date', longDate(doc.issuedAt) || '—'),
+    isQuote && doc.validUntil && row('Valid until', longDate(doc.validUntil)),
+    doc.serviceDate && row(isQuote ? 'Start date' : 'Service date', isQuote ? weekdayDate(doc.serviceDate) : longDate(doc.serviceDate)),
+    doc.billing && row('Billing', doc.billing),
+    !isQuote && paymentLine(doc) && row('Payment', paymentLine(doc)),
+    !isQuote && doc.fromQuote && row('Quote reference', doc.fromQuote),
+  ].filter(Boolean).join('');
+  const cell = 'padding:11px 8px;' + line + ';vertical-align:top';
+  const items = t.items.map(i => `<tr><td style="${cell}">${esc(i.name)}${i.details ? `<div style="color:#9ca3af;font-size:12px;margin-top:3px;white-space:pre-line">${esc(i.details)}</div>` : ''}</td><td style="${cell};text-align:center">${esc(i.qty)}</td><td style="${cell};text-align:right">${shortMoney(i.unitPence)}</td><td style="${cell};text-align:right">${shortMoney(i.totalPence)}</td></tr>`).join('');
   const sums = [];
-  if (t.adjustments.length || t.vat || paid) sums.push(row('Subtotal', money(t.subtotal)));
+  if (t.adjustments.length || t.vat || paid || per) sums.push(row(per ? `Subtotal (${per})` : 'Subtotal', money(t.subtotal)));
   for (const a of t.adjustments) sums.push(row(`${a.label || (a.kind === 'discount' ? 'Discount' : 'Charge')}${a.mode === 'percent' ? ` (${a.value}%)` : ''}`, (a.kind === 'discount' ? '−' : '+') + money(Math.abs(a.amountPence))));
   if (t.vat) sums.push(row(`VAT (${doc.vat.rate}%)`, money(t.vat)));
-  if (paid) { sums.push(row('Total', money(t.total))); sums.push(row('Paid', '−' + money(paid))); }
-  sums.push(`<tr><td style="padding:14px 0 4px;font-size:24px;font-weight:700">${paid ? 'Balance due' : 'Total'}</td><td style="padding:14px 0 4px;text-align:right;font-size:24px;font-weight:700">${money(t.total - paid)}</td></tr>`);
+  if (paid) { sums.push(row(totalLabel, money(t.total))); sums.push(row('Paid', '−' + money(paid))); }
+  sums.push(`<tr><td style="padding:14px 0 4px;font-size:24px;font-weight:700">${paid ? 'Balance due' : esc(totalLabel)}</td><td style="padding:14px 0 4px;text-align:right;font-size:24px;font-weight:700">${money(t.total - paid)}</td></tr>`);
   const included = lines(doc.included);
   const pay = (doc.payment?.trim() ? lines(doc.payment) : bankDetails.map(([k, v]) => `${k}: ${v}`)).map(l => { const i = l.indexOf(':'); return i > 0 ? [l.slice(0, i).trim(), l.slice(i + 1).trim()] : ['', l]; });
   const stamp = !isQuote && doc.status === 'Paid' ? '<div style="position:absolute;top:250px;right:70px;transform:rotate(-12deg);border:4px solid #16a34a;color:#16a34a;font-size:34px;font-weight:800;letter-spacing:4px;padding:6px 18px;border-radius:10px;opacity:.85">PAID</div>' : '';
+  const sign = isQuote && doc.signature !== false ? `<div style="margin-top:22px"><div style="font-size:14px;font-weight:700">Customer acceptance</div><div style="color:#6b7280;font-size:12px;margin-top:4px">I accept this quotation and the terms above.</div>
+<div style="display:grid;grid-template-columns:1.25fr 1fr .65fr;gap:32px;margin-top:52px">${['Signature', 'Name', 'Date'].map(l => `<div style="border-top:1.5px solid #9ca3af;padding-top:6px;color:#6b7280;font-size:12.5px">${l}</div>`).join('')}</div></div>` : '';
+  const box = 'border:1px solid #e5e7eb;border-radius:12px;padding:16px 20px;box-sizing:border-box';
   return `<div style="position:relative;width:794px;min-height:1123px;box-sizing:border-box;padding:46px 54px 40px;background:#fff;color:#1f2328;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.45;display:flex;flex-direction:column">${stamp}
-<div style="display:flex;justify-content:space-between;align-items:flex-start;padding-bottom:28px;border-bottom:1px solid #e5e7eb"><img src="${esc(logo)}" alt="Coreserve" style="width:190px;height:auto;display:block"/><div style="width:330px"><div style="font-size:17px;font-weight:600;margin-bottom:8px">${esc(company.legalName)}</div>${company.address.split(', ').map(esc).join('<br/>')}<br/>United Kingdom<div style="margin-top:8px;color:#555">${esc(company.phone)} · ${esc(company.email)}</div></div></div>
-<div style="font-size:44px;font-weight:700;margin:34px 0 26px;letter-spacing:-.5px">${isQuote ? 'Quote' : 'Invoice'}</div>
-<div style="display:flex;justify-content:space-between;gap:30px"><div style="flex:1"><div style="font-size:15px;font-weight:600;margin-bottom:6px">${esc(doc.customer?.name)}</div><div style="white-space:pre-line">${esc(doc.customer?.address)}</div>${[doc.customer?.phone, doc.customer?.email].filter(Boolean).map(v => `<div style="color:#555">${esc(v)}</div>`).join('')}</div><table style="width:330px;border-collapse:collapse">${meta}</table></div>
-${doc.title ? `<div style="margin:26px 0 0;font-size:15px;font-weight:600">${esc(doc.title)}</div>` : '<div style="height:8px"></div>'}
-<table style="width:100%;border-collapse:collapse;margin-top:14px"><thead><tr style="background:#e9eaec"><th style="text-align:left;padding:9px 8px;font-weight:600;border-radius:6px 0 0 6px">Item</th><th style="width:60px;padding:9px 8px;font-weight:600">Qty</th><th style="width:100px;text-align:right;padding:9px 8px;font-weight:600">Unit (£)</th><th style="width:100px;text-align:right;padding:9px 8px;font-weight:600;border-radius:0 6px 6px 0">Total (£)</th></tr></thead><tbody>${items}</tbody></table>
-<div style="display:flex;justify-content:flex-end"><table style="width:330px;border-collapse:collapse;margin-top:6px">${sums.join('')}</table></div>
-${included.length ? `<div style="margin-top:22px"><div style="font-size:14px;font-weight:600;margin-bottom:8px">What's included</div><div style="display:grid;grid-template-columns:1fr 1fr;column-gap:40px;row-gap:5px">${included.map(l => `<div style="padding:0 0 0 22px;position:relative"><span style="position:absolute;left:2px;color:#16a34a">✓</span>${esc(l)}</div>`).join('')}</div></div>` : ''}
-${doc.extras ? `<div style="margin-top:16px"><span style="font-weight:600">Optional extras: </span>${esc(doc.extras)}</div>` : ''}
+<div style="display:flex;justify-content:space-between;align-items:flex-start;padding-bottom:28px;${line}"><img src="${esc(logo)}" alt="Coreserve" style="width:200px;height:auto;display:block;margin-top:8px"/><div style="width:300px"><div style="font-size:19px;font-weight:700;margin-bottom:10px">${esc(company.legalName)}</div>${company.address.split(', ').map(esc).join('<br/>')}<br/>United Kingdom<div style="margin-top:10px;color:#555">${esc(company.phone)} · ${esc(company.email)}</div></div></div>
+<div style="font-size:44px;font-weight:700;margin:22px 0 20px;letter-spacing:-.5px">${isQuote ? 'Quote' : 'Invoice'}</div>
+<div style="display:flex;justify-content:space-between;gap:30px"><div style="flex:1"><div style="font-size:15px;font-weight:700;margin-bottom:4px">${esc(doc.customer?.name)}</div><div style="white-space:pre-line;color:#444">${esc(doc.customer?.address)}</div>${[doc.customer?.phone, doc.customer?.email].filter(Boolean).map(v => `<div style="color:#444;margin-top:2px">${esc(v)}</div>`).join('')}</div><table style="width:300px;border-collapse:collapse">${meta}</table></div>
+${doc.title ? `<div style="margin:26px 0 0;font-size:15px;font-weight:700">${esc(doc.title)}</div>` : '<div style="height:8px"></div>'}
+<table style="width:100%;border-collapse:collapse;margin-top:12px"><thead><tr style="background:#e9eaec"><th style="text-align:left;padding:10px 8px;font-weight:700">Item</th><th style="width:90px;padding:10px 8px;font-weight:700;text-align:center">${qtyHead}</th><th style="width:100px;text-align:right;padding:10px 8px;font-weight:700">${unitHead}</th><th style="width:100px;text-align:right;padding:10px 8px;font-weight:700">Total (£)</th></tr></thead><tbody>${items}</tbody></table>
+<div style="display:flex;justify-content:flex-end"><table style="width:300px;border-collapse:collapse;margin-top:2px">${sums.join('')}</table></div>
+${included.length ? `<div style="margin-top:22px"><div style="font-size:14px;font-weight:700;margin-bottom:8px">What's included${per ? ' in every visit' : ''}</div><div style="display:grid;grid-template-columns:1fr 1fr;column-gap:40px;row-gap:5px">${included.map(l => `<div style="padding:0 0 0 22px;position:relative"><span style="position:absolute;left:2px;color:#16a34a">✓</span>${esc(l)}</div>`).join('')}</div></div>` : ''}
+${doc.extras ? `<div style="margin-top:16px"><span style="font-weight:700">Optional extras: </span>${esc(doc.extras)}</div>` : ''}
 ${doc.notes ? `<div style="margin-top:16px;white-space:pre-line">${esc(doc.notes)}</div>` : ''}
-${doc.terms ? `<div style="margin-top:12px;color:#6b7280;font-size:12px;white-space:pre-line">${esc(doc.terms)}</div>` : ''}
-<div style="flex:1;min-height:30px"></div>
-<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:30px">${pay.length ? `<div style="width:300px"><div style="font-size:15px;font-weight:600;margin-bottom:6px">Payment details</div><table style="width:100%;border-collapse:collapse">${[...pay, ['Reference', doc.number]].map(([k, v]) => `<tr><td style="padding:8px 0;border-top:1px solid #e5e7eb;color:#444">${esc(k)}</td><td style="padding:8px 0;border-top:1px solid #e5e7eb;text-align:right">${esc(v)}</td></tr>`).join('')}</table></div>` : '<div></div>'}
-<div style="width:360px;border:1px solid #e5e7eb;border-radius:12px;padding:18px 20px;text-align:center"><div style="font-weight:700;font-size:14px">${isQuote ? 'Ready to book? Just reply to confirm.' : 'Thank you for choosing Coreserve.'}</div><div style="color:#333;margin-top:10px">${esc(company.phone)} · ${esc(company.web)}</div></div></div>
+${doc.terms ? `<div style="margin-top:14px;color:#6b7280;font-size:12px;white-space:pre-line">${esc(doc.terms)}</div>` : ''}
+${sign}
+<div style="flex:1;min-height:24px"></div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start">${pay.length ? `<div style="${box}"><div style="font-size:14px;font-weight:700;margin-bottom:8px">Bank details</div><table style="width:100%;border-collapse:collapse">${[...pay, ['Reference', doc.number]].map(([k, v]) => `<tr><td style="padding:3px 0;color:#333">${esc(k)}</td><td style="padding:3px 0;text-align:right">${esc(v)}</td></tr>`).join('')}</table></div>` : '<div></div>'}
+<div style="${box};text-align:center;padding:18px 20px"><div style="font-weight:700;font-size:14px">${isQuote ? 'Ready to book? Just reply to confirm.' : 'Thank you for choosing Coreserve.'}</div><div style="color:#333;margin-top:10px">${esc(company.phone)} · ${esc(company.web)}</div></div></div>
 </div>`;
 }
 
@@ -264,7 +285,8 @@ export function DocumentBuilder({kind, record, state, user, perform, busy, onClo
             <label><span>{isQuote ? 'Quote number' : 'Invoice number'}</span><input value={f.number} onChange={e => set('number', e.target.value)} /></label>
             <label><span>Status</span><select value={f.status} onChange={e => set('status', e.target.value)}>{(isQuote ? quoteStatuses : invoiceStatuses).map(s => <option key={s}>{s}</option>)}</select></label>
             <label><span>{isQuote ? 'Quote date' : 'Invoice date'}</span><input type="date" value={f.issuedAt} onChange={e => setDate(e.target.value)} /></label>
-            <label><span>Service date</span><input type="date" value={f.serviceDate || ''} onChange={e => set('serviceDate', e.target.value)} /></label>
+            <label><span>{isQuote ? 'Start date' : 'Service date'}</span><input type="date" value={f.serviceDate || ''} onChange={e => set('serviceDate', e.target.value)} /></label>
+            <label><span>Billing</span><select value={f.billing || ''} onChange={e => set('billing', e.target.value)}>{billingOptions.map(([v, l]) => <option key={l} value={v}>{l}</option>)}</select></label>
             {isQuote ? <label><span>Valid until</span><input type="date" value={f.validUntil} onChange={e => set('validUntil', e.target.value)} /></label>
               : <label><span>Payment</span><select value={f.paymentTerm || (f.dueDate ? 'Due by date' : 'Due on completion')} onChange={e => set('paymentTerm', e.target.value)}>{paymentTerms.map(p => <option key={p}>{p}</option>)}</select></label>}
             {!isQuote && (f.paymentTerm || (f.dueDate ? 'Due by date' : '')) === 'Due by date' && <label><span>Due date</span><input type="date" value={f.dueDate} onChange={e => set('dueDate', e.target.value)} /></label>}
@@ -281,7 +303,8 @@ export function DocumentBuilder({kind, record, state, user, perform, busy, onClo
         </section>
         <section className="doc-card"><h3>Items</h3>
           <div className="doc-items">
-            <div className="doc-item head"><span>Item</span><span>Qty</span><span>Unit</span><span>Total</span><span /></div>
+            <div className="doc-priceby" role="radiogroup" aria-label="Price by">{[['item', 'Price per item'], ['hour', 'Price by the hour']].map(([v, l]) => <button key={v} type="button" role="radio" aria-checked={(f.priceBy || 'item') === v} className={(f.priceBy || 'item') === v ? 'on' : ''} onClick={() => set('priceBy', v)}>{l}</button>)}</div>
+            <div className="doc-item head"><span>Item</span><span>{f.priceBy === 'hour' ? 'Hours' : 'Qty'}</span><span>{f.priceBy === 'hour' ? 'Rate' : 'Unit'}</span><span>Total</span><span /></div>
             {f.items.map(i => { const line = Math.round((Number(i.qty) || 0) * (Number(i.unit) || 0) * 100); return <div className="doc-item" key={i.id}>
               <span className="doc-item-name"><input value={i.name} onChange={e => setItem(i.id, 'name', e.target.value)} placeholder="Service or item" aria-label="Item" /><input className="sub" value={i.details} onChange={e => setItem(i.id, 'details', e.target.value)} placeholder="Details, e.g. add-ons: oven, fridge" aria-label="Item details" /></span>
               <input inputMode="decimal" aria-label="Quantity" value={i.qty} onChange={e => setItem(i.id, 'qty', num(e.target.value))} />
@@ -319,6 +342,7 @@ export function DocumentBuilder({kind, record, state, user, perform, busy, onClo
             {isQuote && <label className="span-2"><span className="doc-label-row">Optional extras<StandardInsert state={state} purpose="extras" value={f.extras} inline onInsert={v => set('extras', v)} /></span><input value={f.extras} onChange={e => set('extras', e.target.value)} placeholder="e.g. Oven deep clean £35, fridge/freezer £25" /></label>}
             {!isQuote && <label className="span-2"><span className="doc-label-row">Payment details (leave empty to use the company bank account)<button type="button" className="text-link" disabled={busy || !f.payment.trim()} onClick={savePayment}>Save as default</button></span><textarea rows={4} value={f.payment} onChange={e => set('payment', e.target.value)} placeholder={bankDetails.map(([k, v]) => `${k}: ${v}`).join('\n')} /></label>}
             <label className="span-2"><span className="doc-label-row">Notes<StandardInsert state={state} purpose="notes" value={f.notes} onInsert={v => set('notes', v)} /></span><textarea rows={2} value={f.notes} onChange={e => set('notes', e.target.value)} /></label>
+            {isQuote && <label className="doc-check span-2"><input type="checkbox" checked={f.signature !== false} onChange={e => set('signature', e.target.checked)} /><span>Show the customer acceptance (signature, name, date) section</span></label>}
             <label className="span-2"><span className="doc-label-row">Terms / small print<StandardInsert state={state} purpose="terms" value={f.terms} onInsert={v => set('terms', v)} /></span><textarea rows={2} value={f.terms} onChange={e => set('terms', e.target.value)} /></label>
           </div>
         </section>

@@ -12,7 +12,15 @@ export const company = {
   web: 'coreservegroup.co.uk',
 };
 /** Bank account shown on every quote and invoice (unless a document has its own payment details). */
-export const bankDetails = [['Payee name', 'Coreserve Facilities Group Ltd'], ['Account number', '50627011'], ['Sort code', '04-03-33']];
+export const bankDetails = [['Account name', 'Coreserve Facilities Group Ltd'], ['Sort code', '04-03-33'], ['Account number', '50627011']];
+/** How often the work is billed. Anything but one-off shows "Weekly total", "(per week)" and so on. */
+export const billingOptions = [['', 'One-off'], ['Weekly', 'Weekly'], ['Fortnightly', 'Fortnightly'], ['Monthly', 'Monthly'], ['Per visit', 'Per visit']];
+const billingWords = {Weekly: ['per week', 'Weekly total'], Fortnightly: ['per fortnight', 'Fortnightly total'], Monthly: ['per month', 'Monthly total'], 'Per visit': ['per visit', 'Total per visit']};
+/** [subtotal note, total label] for a document's billing; one-off gives ['', 'Total']. */
+export const billingLabels = doc => billingWords[doc?.billing] || ['', 'Total'];
+/** Column headings for the item table: by item (Qty / Unit) or by the hour (Hours / Rate). */
+export const priceColumns = doc => doc?.priceBy === 'hour' ? ['Hours', 'Rate (£)'] : ['Qty', 'Unit (£)'];
+export const weekdayDate = s => s ? new Intl.DateTimeFormat('en-GB', {weekday: 'long', timeZone: 'UTC'}).format(new Date(s + 'T12:00:00Z')) + ' ' + longDate(s) : '';
 export const bankText = bankDetails.map(([k, v]) => `${k}: ${v}`).join('\n');
 /** Payment line choices on an invoice. "Due by date" shows the due date instead. */
 export const paymentTerms = ['Due on completion', 'Due by date', 'Paid in advance', 'Due on receipt'];
@@ -65,16 +73,18 @@ export function docText(kind, doc) {
   out.push(first ? `Hi ${first},` : 'Hi,', '');
   if (doc.intro) out.push(doc.intro, '');
   out.push(`${isQuote ? '🧾 Quote' : '🧾 Invoice'} ${doc.number || ''}${doc.title ? ' – ' + doc.title : ''}`.trim(), '');
-  for (const i of t.items) out.push(`• ${i.name}${Number(i.qty) !== 1 ? ` × ${i.qty}` : ''}: ${money(i.totalPence)}`);
+  const [per, totalLabel] = billingLabels(doc), hourly = doc.priceBy === 'hour';
+  for (const i of t.items) out.push(`• ${i.name}${hourly ? ` (${i.qty} hrs × ${money(i.unitPence)})` : Number(i.qty) !== 1 ? ` × ${i.qty}` : ''}: ${money(i.totalPence)}`);
   if (t.adjustments.length || t.vat) out.push('', `Subtotal: ${money(t.subtotal)}`);
   for (const a of t.adjustments) out.push(`${a.kind === 'discount' ? '🎁' : '➕'} ${a.label || (a.kind === 'discount' ? 'Discount' : 'Charge')}${a.mode === 'percent' ? ` (${a.value}%)` : ''}: ${a.kind === 'discount' ? '−' : ''}${money(Math.abs(a.amountPence))}`);
   if (t.vat) out.push(`VAT (${doc.vat.rate}%): ${money(t.vat)}`);
-  out.push(`💷 ${isQuote ? 'Total' : 'Amount due'}: ${money(t.total)}`);
+  out.push(`💷 ${isQuote || per ? totalLabel : 'Amount due'}: ${money(t.total)}`);
   const included = lines(doc.included);
   if (included.length) out.push('', "What's included:", ...included.map(l => '✅ ' + l));
   if (doc.extras) out.push('', 'Optional extras: ' + doc.extras);
   if (isQuote && doc.validUntil) out.push('', `This quote is valid until ${longDate(doc.validUntil)}.`);
-  if (doc.serviceDate) out.push('', `📅 Service date: ${longDate(doc.serviceDate)}`);
+  if (doc.serviceDate) out.push('', `📅 ${isQuote ? 'Start date' : 'Service date'}: ${isQuote ? weekdayDate(doc.serviceDate) : longDate(doc.serviceDate)}`);
+  if (doc.billing) out.push(`🔁 Billing: ${doc.billing}`);
   if (!isQuote) { const due = paymentLine(doc); if (due) out.push('', `Payment: ${due}`); }
   out.push('', 'How to pay (bank transfer):', doc.payment || bankText);
   if (doc.number) out.push(`Reference: ${doc.number}`);
@@ -103,7 +113,8 @@ export function cleanDoc(raw, kind) {
   const c = raw.customer || {};
   return {
     number: str(raw.number, 60), title: str(raw.title, 200), status: statuses.includes(raw.status) ? raw.status : 'Draft',
-    issuedAt: day(raw.issuedAt), serviceDate: day(raw.serviceDate), paymentTerm: paymentTerms.includes(raw.paymentTerm) ? raw.paymentTerm : '', validUntil: day(raw.validUntil), dueDate: day(raw.dueDate),
+    issuedAt: day(raw.issuedAt), serviceDate: day(raw.serviceDate), paymentTerm: paymentTerms.includes(raw.paymentTerm) ? raw.paymentTerm : '',
+    billing: billingOptions.some(([v]) => v && v === raw.billing) ? raw.billing : '', priceBy: raw.priceBy === 'hour' ? 'hour' : 'item', signature: raw.signature !== false, validUntil: day(raw.validUntil), dueDate: day(raw.dueDate),
     customer: {name: str(c.name, 200), phone: str(c.phone, 60), email: str(c.email, 254), address: str(c.address, 400)},
     items, adjustments, vat: {on: raw.vat?.on === true, rate: Math.round(num(raw.vat?.rate ?? 20, 0, 100) * 100) / 100},
     intro: str(raw.intro, 2000), included: str(raw.included, 4000), extras: str(raw.extras, 1000),
