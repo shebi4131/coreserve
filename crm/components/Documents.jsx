@@ -7,7 +7,7 @@ import {Check, ChevronDown, Copy, Send, FileText, Image as ImageIcon, Mail, Mess
 import {api} from '../lib/api';
 import {has} from '../lib/permissions.mjs';
 import {ukToday} from '../lib/operations.mjs';
-import {company, docText, docTotals, invoiceStatuses, lines, longDate, money, quoteStatuses} from '../lib/documents.mjs';
+import {bankDetails, company, datedNumber, docText, docTotals, invoiceStatuses, lines, longDate, money, paymentLine, paymentTerms, quoteStatuses} from '../lib/documents.mjs';
 import {useToast} from './Toaster';
 
 const LOGO = '/brand/coreserve-logo-doc.png';
@@ -19,13 +19,10 @@ const num = v => String(v ?? '').replace(/[^\d.]/g, '');
 const shortMoney = p => ((Number(p) || 0) / 100).toFixed(2);
 export const STANDARD_INCLUDED = ['Deep cleaning of kitchen, cupboards and worktops (inside and out)', 'Hob and extractor hood cleaning', 'Bathroom deep clean and sanitisation', 'Toilet limescale removal and shower tray cleaning', 'Bath/shower, sink, taps and mirrors cleaned', 'Bedrooms fully cleaned, wardrobes and drawers inside and out', 'Dusting and wiping all surfaces', 'Doors, handles, skirting boards and frames', 'Internal windows, glass and window sills', 'Cobwebs removed', 'Carpets vacuumed and hard floors mopped', 'Radiators, light fittings, switches and sockets wiped', 'All cleaning products, equipment and travel included'].join('\n');
 
-/** Next number in a series, e.g. INV-00110. Invoices carry on from the company's existing numbering. */
-export function nextNumber(kind, state) {
-  const prefix = kind === 'invoice' ? 'INV-' : 'QUO-', key = kind === 'invoice' ? 'invoiceDoc' : 'quoteDoc';
-  const used = [...(state.enquiries || []), ...(state.jobs || [])].map(r => r[key]?.number || '').map(n => n.startsWith(prefix) ? parseInt(n.slice(prefix.length), 10) : 0).filter(Number.isFinite);
-  const next = Math.max(kind === 'invoice' ? 109 : 0, ...used) + 1;
-  return prefix + String(next).padStart(5, '0');
-}
+/** Numbers already used for quotes or invoices, leaving out the record being edited. */
+const takenNumbers = (kind, state, exceptId) => [...(state.enquiries || []), ...(state.jobs || [])].filter(r => r.id !== exceptId).map(r => r[kind === 'invoice' ? 'invoiceDoc' : 'quoteDoc']?.number).filter(Boolean);
+/** Next number for a date, e.g. INV-18122026-01, then -02 for the second that day. */
+export const nextNumber = (kind, state, day = ukToday(), exceptId) => datedNumber(kind, day, takenNumbers(kind, state, exceptId));
 /**
  * Email: a plain mailto link does nothing when the computer has no email app set up, so this offers
  * Gmail and Outlook in the browser as well as the email app.
@@ -82,33 +79,34 @@ const paymentDefault = state => (state.templates || []).find(t => t.key === PAYM
 
 /** Starting point for a new quote or invoice. An invoice copies the lead's quote when there is one. */
 export function draftDoc(kind, record, state) {
-  const today = ukToday();
+  const today = ukToday(), serviceDate = record.date || record.preferredDate || '';
   if (kind === 'quote') return record.quoteDoc ? toForm(record.quoteDoc) : {
-    number: nextNumber('quote', state), status: 'Draft', issuedAt: today, validUntil: plus(today, 14), title: record.service ? record.service.split(',')[0].trim() : '',
+    number: nextNumber('quote', state, today, record.id), status: 'Draft', issuedAt: today, serviceDate, validUntil: plus(today, 14), title: record.service ? record.service.split(',')[0].trim() : '',
     customer: customerOf(record), items: catalogueItems(record, state), adjustments: [], vat: {on: false, rate: '20'},
     intro: 'Thanks for the details! Here is your quote.', included: '', extras: '', notes: '', terms: 'All cleaning products, equipment and travel included. No hidden charges.', payment: '',
   };
   if (record.invoiceDoc) return toForm(record.invoiceDoc);
   const base = record.quoteDoc ? toForm(record.quoteDoc) : {items: catalogueItems(record, state), adjustments: [], vat: {on: false, rate: '20'}, title: record.service || ''};
-  return {...base, number: nextNumber('invoice', state), status: 'Draft', issuedAt: today, dueDate: plus(today, 14), validUntil: '', customer: customerOf(record),
-    fromQuote: record.quoteDoc?.number || '', intro: 'Thank you for choosing Coreserve. Here is your invoice.', included: '', extras: '', notes: 'Thank you for your business.', terms: '', payment: paymentDefault(state)?.body || ''};
+  return {...base, number: nextNumber('invoice', state, today, record.id), status: 'Draft', issuedAt: today, serviceDate: serviceDate || base.serviceDate || '', paymentTerm: 'Due on completion', dueDate: plus(today, 14), validUntil: '', customer: customerOf(record),
+    fromQuote: record.quoteDoc?.number || '', intro: 'Thank you for choosing Coreserve. Here is your invoice.', included: base.included || '', extras: '', notes: '',
+    terms: base.terms || 'All cleaning products, equipment and travel included. No hidden charges.', payment: paymentDefault(state)?.body || ''};
 }
 
 /** The printable page, as an HTML string with inline styles (used for the preview, PDF and image). */
 export function docHtml(kind, doc, {logo = LOGO, paidPence = 0} = {}) {
   const t = docTotals(doc), isQuote = kind === 'quote', paid = isQuote ? 0 : Math.min(paidPence, t.total);
   const row = (k, v, strong) => `<tr><td style="padding:9px 0;border-bottom:1px solid #e5e7eb;color:${strong ? '#111' : '#444'};${strong ? 'font-size:17px;' : ''}">${esc(k)}</td><td style="padding:9px 0;border-bottom:1px solid #e5e7eb;text-align:right;${strong ? 'font-size:17px;font-weight:600;' : ''}">${esc(v)}</td></tr>`;
-  const due = isQuote ? (doc.validUntil ? ['Valid until', longDate(doc.validUntil)] : null) : (doc.dueDate ? ['Due date', `${longDate(doc.dueDate)}`] : null);
-  const meta = [row(isQuote ? 'Quote number' : 'Invoice number', doc.number || '—', true), row(isQuote ? 'Quote date' : 'Invoice date', longDate(doc.issuedAt) || '—'), due && row(...due), doc.fromQuote && !isQuote && row('Quote reference', doc.fromQuote)].filter(Boolean).join('');
+  const due = isQuote ? (doc.validUntil ? ['Valid until', longDate(doc.validUntil)] : null) : (paymentLine(doc) ? ['Payment', paymentLine(doc)] : null);
+  const meta = [row(isQuote ? 'Quote number' : 'Invoice number', doc.number || '—', true), row(isQuote ? 'Quote date' : 'Invoice date', longDate(doc.issuedAt) || '—'), doc.serviceDate && row('Service date', longDate(doc.serviceDate)), due && row(...due), doc.fromQuote && !isQuote && row('Quote reference', doc.fromQuote)].filter(Boolean).join('');
   const items = t.items.map(i => `<tr><td style="padding:12px 8px;border-bottom:1px solid #e5e7eb;vertical-align:top">${esc(i.name)}${i.details ? `<div style="color:#9ca3af;font-size:12px;margin-top:3px;white-space:pre-line">${esc(i.details)}</div>` : ''}</td><td style="padding:12px 8px;border-bottom:1px solid #e5e7eb;text-align:center;vertical-align:top">${esc(i.qty)}</td><td style="padding:12px 8px;border-bottom:1px solid #e5e7eb;text-align:right;vertical-align:top">${shortMoney(i.unitPence)}</td><td style="padding:12px 8px;border-bottom:1px solid #e5e7eb;text-align:right;vertical-align:top">${shortMoney(i.totalPence)}</td></tr>`).join('');
   const sums = [];
   if (t.adjustments.length || t.vat || paid) sums.push(row('Subtotal', money(t.subtotal)));
   for (const a of t.adjustments) sums.push(row(`${a.label || (a.kind === 'discount' ? 'Discount' : 'Charge')}${a.mode === 'percent' ? ` (${a.value}%)` : ''}`, (a.kind === 'discount' ? '−' : '+') + money(Math.abs(a.amountPence))));
   if (t.vat) sums.push(row(`VAT (${doc.vat.rate}%)`, money(t.vat)));
   if (paid) { sums.push(row('Total', money(t.total))); sums.push(row('Paid', '−' + money(paid))); }
-  sums.push(`<tr><td style="padding:12px 0;font-size:19px;font-weight:600">${isQuote ? 'Total' : 'Balance due'}</td><td style="padding:12px 0;text-align:right;font-size:21px;font-weight:700">${money(t.total - paid)}</td></tr>`);
+  sums.push(`<tr><td style="padding:14px 0 4px;font-size:24px;font-weight:700">${paid ? 'Balance due' : 'Total'}</td><td style="padding:14px 0 4px;text-align:right;font-size:24px;font-weight:700">${money(t.total - paid)}</td></tr>`);
   const included = lines(doc.included);
-  const pay = lines(doc.payment).map(l => { const i = l.indexOf(':'); return i > 0 ? [l.slice(0, i).trim(), l.slice(i + 1).trim()] : ['', l]; });
+  const pay = (doc.payment?.trim() ? lines(doc.payment) : bankDetails.map(([k, v]) => `${k}: ${v}`)).map(l => { const i = l.indexOf(':'); return i > 0 ? [l.slice(0, i).trim(), l.slice(i + 1).trim()] : ['', l]; });
   const stamp = !isQuote && doc.status === 'Paid' ? '<div style="position:absolute;top:250px;right:70px;transform:rotate(-12deg);border:4px solid #16a34a;color:#16a34a;font-size:34px;font-weight:800;letter-spacing:4px;padding:6px 18px;border-radius:10px;opacity:.85">PAID</div>' : '';
   return `<div style="position:relative;width:794px;min-height:1123px;box-sizing:border-box;padding:46px 54px 40px;background:#fff;color:#1f2328;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.45;display:flex;flex-direction:column">${stamp}
 <div style="display:flex;justify-content:space-between;align-items:flex-start;padding-bottom:28px;border-bottom:1px solid #e5e7eb"><img src="${esc(logo)}" alt="Coreserve" style="width:190px;height:auto;display:block"/><div style="width:330px"><div style="font-size:17px;font-weight:600;margin-bottom:8px">${esc(company.legalName)}</div>${company.address.split(', ').map(esc).join('<br/>')}<br/>United Kingdom<div style="margin-top:8px;color:#555">${esc(company.phone)} · ${esc(company.email)}</div></div></div>
@@ -117,13 +115,13 @@ export function docHtml(kind, doc, {logo = LOGO, paidPence = 0} = {}) {
 ${doc.title ? `<div style="margin:26px 0 0;font-size:15px;font-weight:600">${esc(doc.title)}</div>` : '<div style="height:8px"></div>'}
 <table style="width:100%;border-collapse:collapse;margin-top:14px"><thead><tr style="background:#e9eaec"><th style="text-align:left;padding:9px 8px;font-weight:600;border-radius:6px 0 0 6px">Item</th><th style="width:60px;padding:9px 8px;font-weight:600">Qty</th><th style="width:100px;text-align:right;padding:9px 8px;font-weight:600">Unit (£)</th><th style="width:100px;text-align:right;padding:9px 8px;font-weight:600;border-radius:0 6px 6px 0">Total (£)</th></tr></thead><tbody>${items}</tbody></table>
 <div style="display:flex;justify-content:flex-end"><table style="width:330px;border-collapse:collapse;margin-top:6px">${sums.join('')}</table></div>
-${included.length ? `<div style="margin-top:22px"><div style="font-size:14px;font-weight:600;margin-bottom:8px">What's included</div><div style="columns:2;column-gap:26px">${included.map(l => `<div style="break-inside:avoid;padding:2px 0 2px 18px;position:relative"><span style="position:absolute;left:0;color:#16a34a;font-weight:700">✓</span>${esc(l)}</div>`).join('')}</div></div>` : ''}
+${included.length ? `<div style="margin-top:22px"><div style="font-size:14px;font-weight:600;margin-bottom:8px">What's included</div><div style="display:grid;grid-template-columns:1fr 1fr;column-gap:40px;row-gap:5px">${included.map(l => `<div style="padding:0 0 0 22px;position:relative"><span style="position:absolute;left:2px;color:#16a34a">✓</span>${esc(l)}</div>`).join('')}</div></div>` : ''}
 ${doc.extras ? `<div style="margin-top:16px"><span style="font-weight:600">Optional extras: </span>${esc(doc.extras)}</div>` : ''}
 ${doc.notes ? `<div style="margin-top:16px;white-space:pre-line">${esc(doc.notes)}</div>` : ''}
 ${doc.terms ? `<div style="margin-top:12px;color:#6b7280;font-size:12px;white-space:pre-line">${esc(doc.terms)}</div>` : ''}
 <div style="flex:1;min-height:30px"></div>
-<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:30px">${!isQuote && pay.length ? `<div style="width:300px"><div style="font-size:15px;font-weight:600;margin-bottom:6px">Payment Details</div><table style="width:100%;border-collapse:collapse">${[['Reference', doc.number], ...pay].map(([k, v]) => `<tr><td style="padding:8px 0;border-top:1px solid #e5e7eb;color:#444">${esc(k)}</td><td style="padding:8px 0;border-top:1px solid #e5e7eb;text-align:right">${esc(v)}</td></tr>`).join('')}</table></div>` : '<div></div>'}
-<div style="width:330px;border:1px solid #e5e7eb;border-radius:10px;padding:16px 18px;text-align:center"><div style="font-weight:600;font-size:14px">${isQuote ? 'Ready to book? Just reply to confirm.' : 'Thank you for choosing Coreserve'}</div><div style="color:#555;margin-top:6px">📞 ${esc(company.phone)} · ${esc(company.web)}</div></div></div>
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:30px">${pay.length ? `<div style="width:300px"><div style="font-size:15px;font-weight:600;margin-bottom:6px">Payment details</div><table style="width:100%;border-collapse:collapse">${[...pay, ['Reference', doc.number]].map(([k, v]) => `<tr><td style="padding:8px 0;border-top:1px solid #e5e7eb;color:#444">${esc(k)}</td><td style="padding:8px 0;border-top:1px solid #e5e7eb;text-align:right">${esc(v)}</td></tr>`).join('')}</table></div>` : '<div></div>'}
+<div style="width:360px;border:1px solid #e5e7eb;border-radius:12px;padding:18px 20px;text-align:center"><div style="font-weight:700;font-size:14px">${isQuote ? 'Ready to book? Just reply to confirm.' : 'Thank you for choosing Coreserve.'}</div><div style="color:#333;margin-top:10px">${esc(company.phone)} · ${esc(company.web)}</div></div></div>
 </div>`;
 }
 
@@ -231,6 +229,8 @@ export function DocumentBuilder({kind, record, state, user, perform, busy, onClo
   const doc = useMemo(() => fromForm(f), [f]), totals = docTotals(doc);
   const paid = isQuote ? 0 : Number(record.amountPaidPence) || 0;
   const set = (k, v) => setF(x => ({...x, [k]: v}));
+  // Changing the date moves an automatic number to that day (a number typed by hand is kept).
+  const setDate = v => setF(x => ({...x, issuedAt: v, number: v && x.number === nextNumber(kind, state, x.issuedAt, record.id) ? nextNumber(kind, state, v, record.id) : x.number}));
   const setC = (k, v) => setF(x => ({...x, customer: {...x.customer, [k]: v}}));
   const setItem = (id, k, v) => setF(x => ({...x, items: x.items.map(i => i.id === id ? {...i, [k]: v} : i)}));
   const setAdj = (id, k, v) => setF(x => ({...x, adjustments: x.adjustments.map(a => a.id === id ? {...a, [k]: v} : a)}));
@@ -263,8 +263,11 @@ export function DocumentBuilder({kind, record, state, user, perform, busy, onClo
           <div className="doc-grid">
             <label><span>{isQuote ? 'Quote number' : 'Invoice number'}</span><input value={f.number} onChange={e => set('number', e.target.value)} /></label>
             <label><span>Status</span><select value={f.status} onChange={e => set('status', e.target.value)}>{(isQuote ? quoteStatuses : invoiceStatuses).map(s => <option key={s}>{s}</option>)}</select></label>
-            <label><span>{isQuote ? 'Quote date' : 'Invoice date'}</span><input type="date" value={f.issuedAt} onChange={e => set('issuedAt', e.target.value)} /></label>
-            <label><span>{isQuote ? 'Valid until' : 'Due date'}</span><input type="date" value={isQuote ? f.validUntil : f.dueDate} onChange={e => set(isQuote ? 'validUntil' : 'dueDate', e.target.value)} /></label>
+            <label><span>{isQuote ? 'Quote date' : 'Invoice date'}</span><input type="date" value={f.issuedAt} onChange={e => setDate(e.target.value)} /></label>
+            <label><span>Service date</span><input type="date" value={f.serviceDate || ''} onChange={e => set('serviceDate', e.target.value)} /></label>
+            {isQuote ? <label><span>Valid until</span><input type="date" value={f.validUntil} onChange={e => set('validUntil', e.target.value)} /></label>
+              : <label><span>Payment</span><select value={f.paymentTerm || (f.dueDate ? 'Due by date' : 'Due on completion')} onChange={e => set('paymentTerm', e.target.value)}>{paymentTerms.map(p => <option key={p}>{p}</option>)}</select></label>}
+            {!isQuote && (f.paymentTerm || (f.dueDate ? 'Due by date' : '')) === 'Due by date' && <label><span>Due date</span><input type="date" value={f.dueDate} onChange={e => set('dueDate', e.target.value)} /></label>}
             <label className="span-2"><span>Title (optional)</span><input value={f.title} onChange={e => set('title', e.target.value)} placeholder="e.g. 1-bedroom flat move-in clean" /></label>
           </div>
         </section>
@@ -312,9 +315,9 @@ export function DocumentBuilder({kind, record, state, user, perform, busy, onClo
         <section className="doc-card"><h3>{isQuote ? 'What the customer sees' : 'Notes & payment'}</h3>
           <div className="doc-grid">
             <label className="span-2"><span>Message opening (WhatsApp / email)</span><textarea rows={2} value={f.intro} onChange={e => set('intro', e.target.value)} /></label>
-            {isQuote && <label className="span-2"><span className="doc-label-row">What's included (one per line)<StandardInsert state={state} purpose="included" value={f.included} onInsert={v => set('included', v)} /></span><textarea rows={6} value={f.included} onChange={e => set('included', e.target.value)} /></label>}
+            {<label className="span-2"><span className="doc-label-row">What's included (one per line)<StandardInsert state={state} purpose="included" value={f.included} onInsert={v => set('included', v)} /></span><textarea rows={6} value={f.included} onChange={e => set('included', e.target.value)} /></label>}
             {isQuote && <label className="span-2"><span className="doc-label-row">Optional extras<StandardInsert state={state} purpose="extras" value={f.extras} inline onInsert={v => set('extras', v)} /></span><input value={f.extras} onChange={e => set('extras', e.target.value)} placeholder="e.g. Oven deep clean £35, fridge/freezer £25" /></label>}
-            {!isQuote && <label className="span-2"><span className="doc-label-row">Payment details (one per line, “Label: value”)<button type="button" className="text-link" disabled={busy || !f.payment.trim()} onClick={savePayment}>Save as default</button></span><textarea rows={5} value={f.payment} onChange={e => set('payment', e.target.value)} placeholder={'Name: Coreserve Facilities Group Ltd\nSort code: …\nAccount number: …'} /></label>}
+            {!isQuote && <label className="span-2"><span className="doc-label-row">Payment details (leave empty to use the company bank account)<button type="button" className="text-link" disabled={busy || !f.payment.trim()} onClick={savePayment}>Save as default</button></span><textarea rows={4} value={f.payment} onChange={e => set('payment', e.target.value)} placeholder={bankDetails.map(([k, v]) => `${k}: ${v}`).join('\n')} /></label>}
             <label className="span-2"><span className="doc-label-row">Notes<StandardInsert state={state} purpose="notes" value={f.notes} onInsert={v => set('notes', v)} /></span><textarea rows={2} value={f.notes} onChange={e => set('notes', e.target.value)} /></label>
             <label className="span-2"><span className="doc-label-row">Terms / small print<StandardInsert state={state} purpose="terms" value={f.terms} onInsert={v => set('terms', v)} /></span><textarea rows={2} value={f.terms} onChange={e => set('terms', e.target.value)} /></label>
           </div>

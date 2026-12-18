@@ -11,6 +11,23 @@ export const company = {
   email: 'admin@coreservegroup.co.uk',
   web: 'coreservegroup.co.uk',
 };
+/** Bank account shown on every quote and invoice (unless a document has its own payment details). */
+export const bankDetails = [['Payee name', 'Coreserve Facilities Group Ltd'], ['Account number', '50627011'], ['Sort code', '04-03-33']];
+export const bankText = bankDetails.map(([k, v]) => `${k}: ${v}`).join('\n');
+/** Payment line choices on an invoice. "Due by date" shows the due date instead. */
+export const paymentTerms = ['Due on completion', 'Due by date', 'Paid in advance', 'Due on receipt'];
+
+/**
+ * Numbers follow the document date: INV-18122026-01, then -02 for a second invoice that day.
+ * `taken` is every number already used; `day` is YYYY-MM-DD.
+ */
+export function datedNumber(kind, day, taken = []) {
+  const [y, m, d] = String(day || '').split('-');
+  const stem = `${kind === 'invoice' ? 'INV' : 'QUO'}-${d}${m}${y}-`;
+  const used = new Set(taken.filter(n => String(n).startsWith(stem)).map(n => parseInt(String(n).slice(stem.length), 10)).filter(Number.isFinite));
+  let n = 1; while (used.has(n)) n++;
+  return stem + String(n).padStart(2, '0');
+}
 
 export const quoteStatuses = ['Draft', 'Sent', 'Accepted', 'Declined'];
 export const invoiceStatuses = ['Draft', 'Sent', 'Part paid', 'Paid', 'Cancelled'];
@@ -34,6 +51,13 @@ export const money = pence => new Intl.NumberFormat('en-GB', {style: 'currency',
 export const longDate = s => s ? new Intl.DateTimeFormat('en-GB', {day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC'}).format(new Date(s + 'T12:00:00Z')) : '';
 export const lines = text => String(text || '').split('\n').map(l => l.replace(/^[\s•✅\-*]+/, '').trim()).filter(Boolean);
 
+/** "Due on completion", "Due by 2 January 2027" and so on; older invoices only have a due date. */
+export function paymentLine(doc = {}) {
+  const term = doc.paymentTerm || (doc.dueDate ? 'Due by date' : '');
+  if (term === 'Due by date') return doc.dueDate ? `Due by ${longDate(doc.dueDate)}` : '';
+  return term;
+}
+
 /** Plain text version for WhatsApp, email and copying. */
 export function docText(kind, doc) {
   const t = docTotals(doc), isQuote = kind === 'quote', out = [];
@@ -50,8 +74,10 @@ export function docText(kind, doc) {
   if (included.length) out.push('', "What's included:", ...included.map(l => '✅ ' + l));
   if (doc.extras) out.push('', 'Optional extras: ' + doc.extras);
   if (isQuote && doc.validUntil) out.push('', `This quote is valid until ${longDate(doc.validUntil)}.`);
-  if (!isQuote && doc.dueDate) out.push('', `Payment due by ${longDate(doc.dueDate)}.`);
-  if (!isQuote && doc.payment) out.push('', 'How to pay:', doc.payment);
+  if (doc.serviceDate) out.push('', `📅 Service date: ${longDate(doc.serviceDate)}`);
+  if (!isQuote) { const due = paymentLine(doc); if (due) out.push('', `Payment: ${due}`); }
+  out.push('', 'How to pay (bank transfer):', doc.payment || bankText);
+  if (doc.number) out.push(`Reference: ${doc.number}`);
   if (doc.notes) out.push('', doc.notes);
   out.push('', 'Kind regards,', company.name, '📞 ' + company.phone);
   return out.join('\n');
@@ -77,7 +103,7 @@ export function cleanDoc(raw, kind) {
   const c = raw.customer || {};
   return {
     number: str(raw.number, 60), title: str(raw.title, 200), status: statuses.includes(raw.status) ? raw.status : 'Draft',
-    issuedAt: day(raw.issuedAt), validUntil: day(raw.validUntil), dueDate: day(raw.dueDate),
+    issuedAt: day(raw.issuedAt), serviceDate: day(raw.serviceDate), paymentTerm: paymentTerms.includes(raw.paymentTerm) ? raw.paymentTerm : '', validUntil: day(raw.validUntil), dueDate: day(raw.dueDate),
     customer: {name: str(c.name, 200), phone: str(c.phone, 60), email: str(c.email, 254), address: str(c.address, 400)},
     items, adjustments, vat: {on: raw.vat?.on === true, rate: Math.round(num(raw.vat?.rate ?? 20, 0, 100) * 100) / 100},
     intro: str(raw.intro, 2000), included: str(raw.included, 4000), extras: str(raw.extras, 1000),
