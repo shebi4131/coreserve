@@ -11,9 +11,8 @@ import {days, ukToday} from '../lib/operations.mjs';
 import {availableOn, cleanerPostcode, fmtMiles, geocode, miles, normPostcode, recordPostcode, slotFor, weekday} from '../lib/geo.mjs';
 
 const STATUS = {
-  free: ['Free', 'Available that day with no job booked. Blinks so you spot them first.'],
+  free: ['Free', 'No job booked that day. Blinks so you spot them first.'],
   busy: ['On a job', 'Already has work booked that day.'],
-  away: ['Not available', 'Has not marked that day as available.'],
   applicant: ['Applicant', 'Applied but not approved yet.'],
   off: ['Paused / left', 'Not taking work.'],
 };
@@ -62,7 +61,7 @@ export default function CleanerMap({state, user, run, busy}) {
     return by;
   }, [state.jobs, state.enquiries, day]);
   const statusOf = c => ['Paused', 'Left'].includes(c.cleanerStatus) ? 'off' : c.cleanerStatus === 'Applicant' ? 'applicant'
-    : workOn[c.id]?.length ? 'busy' : availableOn(c, day, target?.time) === 'no' ? 'away' : 'free';
+    : workOn[c.id]?.length ? 'busy' : 'free';
 
   const people = useMemo(() => cleaners.map(c => {
     const place = places[c.id] || {}, at = place.postcode ? coords[place.postcode] : null, status = statusOf(c);
@@ -75,8 +74,9 @@ export default function CleanerMap({state, user, run, busy}) {
     && (!term || [p.c.name, p.c.skills, p.c.coverage].join(' ').toLowerCase().includes(term)));
   const missing = people.filter(p => !p.at);
   const counts = Object.fromEntries(Object.keys(STATUS).map(k => [k, people.filter(p => p.at && p.status === k).length]));
+  const rank = p => ({yes: 0, unset: 1, no: 2})[availableOn(p.c, day, target?.time)];
   const nearest = target?.at ? people.filter(p => p.at && !['off', 'applicant'].includes(p.status) && (!term || [p.c.name, p.c.skills].join(' ').toLowerCase().includes(term)))
-    .sort((a, b) => (a.status === 'free' ? 0 : 1) - (b.status === 'free' ? 0 : 1) || a.distance - b.distance) : [];
+    .sort((a, b) => (a.status === 'free' ? 0 : 1) - (b.status === 'free' ? 0 : 1) || rank(a) - rank(b) || a.distance - b.distance) : [];
 
   // The map itself (Leaflet with OpenStreetMap tiles), created once.
   const mapEl = useRef(null), mapRef = useRef(null), layerRef = useRef(null), lineRef = useRef(null), pinsRef = useRef({}), LRef = useRef(null), fitted = useRef('');
@@ -180,7 +180,7 @@ export default function CleanerMap({state, user, run, busy}) {
       <div className="page-actions"><button className="button secondary" onClick={fitAll}><Expand size={17} />Fit all</button></div></div>
 
     <div className="cm-key">
-      {['free', 'busy', 'away', 'applicant', 'off'].map(k => <div key={k} className="cm-key-item"><span className={'cm-pin ' + k}>{counts[k]}</span><div><b>{STATUS[k][0]}</b><small>{STATUS[k][1]}</small></div></div>)}
+      {['free', 'busy', 'applicant', 'off'].map(k => <div key={k} className="cm-key-item"><span className={'cm-pin ' + k}>{counts[k]}</span><div><b>{STATUS[k][0]}</b><small>{STATUS[k][1]}</small></div></div>)}
       <div className="cm-key-item"><span className="cm-pin target">{openWork.length}</span><div><b>Needs a cleaner</b><small>Jobs and bookings with nobody yet. Blinks; click one to find the nearest.</small></div></div>
     </div>
 
@@ -224,7 +224,7 @@ export default function CleanerMap({state, user, run, busy}) {
               <div>
                 <b>{p.c.name}</b>
                 <small><strong>{fmtMiles(p.distance)}</strong>{p.c.travelMiles ? (p.inRange ? ` · within their ${p.c.travelMiles} mi` : ` · outside their ${p.c.travelMiles} mi`) : ' · range not set'}</small>
-                <small className={'cm-avail ' + a}>{a === 'yes' ? `Free ${dayName}${slot ? ' ' + slot.toLowerCase() : ''}` : a === 'no' ? `Not available ${dayName}${slot ? ' ' + slot.toLowerCase() : ''}` : 'Availability not set'}{jobs ? ` · ${jobs} job${jobs > 1 ? 's' : ''} that day` : ''}</small>
+                <small className={'cm-avail ' + a}>{a === 'yes' ? `Free ${dayName}${slot ? ' ' + slot.toLowerCase() : ''}` : a === 'no' ? `Day not marked as available (${dayName}${slot ? ' ' + slot.toLowerCase() : ''})` : 'Availability not set'}{jobs ? ` · ${jobs} job${jobs > 1 ? 's' : ''} that day` : ''}</small>
               </div>
               <div className="cm-actions">
                 {p.c.phone && <a className="button small secondary" href={'tel:' + p.c.phone} title={'Call ' + p.c.name}><Phone size={14} /></a>}
@@ -235,7 +235,7 @@ export default function CleanerMap({state, user, run, busy}) {
           {!nearest.length && <li className="muted">No active cleaners on the map yet.</li>}
           {nearest.length > limit && <li><button className="text-link" onClick={() => setLimit(limit + 10)}>Show {Math.min(10, nearest.length - limit)} more</button></li>}
         </ol>}
-        {target?.at && <p className="muted cm-note">Free cleaners first, then by straight-line distance. Assigning sends them the job as usual.</p>}
+        {target?.at && <p className="muted cm-note">Free cleaners first (those who marked the day available at the top), then by straight-line distance. Assigning sends them the job as usual.</p>}
         {!target && <p className="muted cm-note">Click any pin for the cleaner’s details, phone, week and jobs that day.</p>}
       </aside>
     </div>
