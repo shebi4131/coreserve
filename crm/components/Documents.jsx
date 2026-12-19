@@ -115,7 +115,7 @@ export function docHtml(kind, doc, {logo = LOGO, paidPence = 0} = {}) {
     !isQuote && doc.fromQuote && row('Quote reference', doc.fromQuote),
   ].filter(Boolean).join('');
   const cell = 'padding:11px 8px;' + line + ';vertical-align:top';
-  const items = t.items.map(i => `<tr><td style="${cell}">${esc(i.name)}${i.details ? `<div style="color:#9ca3af;font-size:12px;margin-top:3px;white-space:pre-line">${esc(i.details)}</div>` : ''}</td><td style="${cell};text-align:center">${esc(i.qty)}</td><td style="${cell};text-align:right">${shortMoney(i.unitPence)}</td><td style="${cell};text-align:right">${shortMoney(i.totalPence)}</td></tr>`).join('');
+  const items = t.items.map(i => `<tr style="break-inside:avoid;page-break-inside:avoid"><td style="${cell}">${esc(i.name)}${i.details ? `<div style="color:#9ca3af;font-size:12px;margin-top:3px;white-space:pre-line">${esc(i.details)}</div>` : ''}</td><td style="${cell};text-align:center">${esc(i.qty)}</td><td style="${cell};text-align:right">${shortMoney(i.unitPence)}</td><td style="${cell};text-align:right">${shortMoney(i.totalPence)}</td></tr>`).join('');
   const sums = [];
   if (t.adjustments.length || t.vat || paid || per) sums.push(row(per ? `Subtotal (${per})` : 'Subtotal', money(t.subtotal)));
   for (const a of t.adjustments) sums.push(row(`${a.label || (a.kind === 'discount' ? 'Discount' : 'Charge')}${a.mode === 'percent' ? ` (${a.value}%)` : ''}`, (a.kind === 'discount' ? '−' : '+') + money(Math.abs(a.amountPence))));
@@ -125,23 +125,23 @@ export function docHtml(kind, doc, {logo = LOGO, paidPence = 0} = {}) {
   const included = lines(doc.included);
   const pay = (doc.payment?.trim() ? lines(doc.payment) : bankDetails.map(([k, v]) => `${k}: ${v}`)).map(l => { const i = l.indexOf(':'); return i > 0 ? [l.slice(0, i).trim(), l.slice(i + 1).trim()] : ['', l]; });
   const stamp = !isQuote && doc.status === 'Paid' ? '<div style="position:absolute;top:250px;right:70px;transform:rotate(-12deg);border:4px solid #16a34a;color:#16a34a;font-size:34px;font-weight:800;letter-spacing:4px;padding:6px 18px;border-radius:10px;opacity:.85">PAID</div>' : '';
-  const sign = isQuote && doc.signature !== false ? `<div style="margin-top:22px"><div style="font-size:14px;font-weight:700">Customer acceptance</div><div style="color:#6b7280;font-size:12px;margin-top:4px">I accept this quotation and the terms above.</div>
-<div style="display:grid;grid-template-columns:1.25fr 1fr .65fr;gap:32px;margin-top:52px">${['Signature', 'Name', 'Date'].map(l => `<div style="border-top:1.5px solid #9ca3af;padding-top:6px;color:#6b7280;font-size:12.5px">${l}</div>`).join('')}</div></div>` : '';
+  const sign = isQuote && doc.signature !== false ? `<div style="margin-top:18px;break-inside:avoid;page-break-inside:avoid"><div style="font-size:14px;font-weight:700">Customer acceptance</div><div style="color:#6b7280;font-size:12px;margin-top:4px">I accept this quotation and the terms above.</div>
+<div style="display:grid;grid-template-columns:1.25fr 1fr .65fr;gap:32px;margin-top:38px">${['Signature', 'Name', 'Date'].map(l => `<div style="border-top:1.5px solid #9ca3af;padding-top:6px;color:#6b7280;font-size:12.5px">${l}</div>`).join('')}</div></div>` : '';
   const box = 'border:1px solid #e5e7eb;border-radius:12px;padding:16px 20px;box-sizing:border-box';
-  return `<div style="position:relative;width:794px;min-height:1123px;box-sizing:border-box;padding:46px 54px 40px;background:#fff;color:#1f2328;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.45;display:flex;flex-direction:column">${stamp}
-<div style="display:flex;justify-content:space-between;align-items:flex-start;padding-bottom:28px;${line}"><img src="${esc(logo)}" alt="Coreserve" style="width:200px;height:auto;display:block;margin-top:8px"/><div style="width:300px"><div style="font-size:19px;font-weight:700;margin-bottom:10px">${esc(company.legalName)}</div>${company.address.split(', ').map(esc).join('<br/>')}<br/>United Kingdom<div style="margin-top:10px;color:#555">${esc(company.phone)} · ${esc(company.email)}</div></div></div>
-<div style="font-size:44px;font-weight:700;margin:22px 0 20px;letter-spacing:-.5px">${isQuote ? 'Quote' : 'Invoice'}</div>
+  return `<div class="doc-page" style="position:relative;width:794px;min-height:1123px;box-sizing:border-box;padding:40px 54px 36px;background:#fff;color:#1f2328;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.45;display:flex;flex-direction:column">${stamp}
+<div style="display:flex;justify-content:space-between;align-items:flex-start;padding-bottom:22px;${line}"><img src="${esc(logo)}" alt="Coreserve" style="width:200px;height:auto;display:block;margin-top:8px"/><div style="width:300px"><div style="font-size:19px;font-weight:700;margin-bottom:10px">${esc(company.legalName)}</div>${company.address.split(', ').map(esc).join('<br/>')}<br/>United Kingdom<div style="margin-top:10px;color:#555">${esc(company.phone)} · ${esc(company.email)}</div></div></div>
+<div style="font-size:44px;font-weight:700;margin:18px 0 14px;letter-spacing:-.5px">${isQuote ? 'Quote' : 'Invoice'}</div>
 <div style="display:flex;justify-content:space-between;gap:30px"><div style="flex:1"><div style="font-size:15px;font-weight:700;margin-bottom:4px">${esc(doc.customer?.name)}</div><div style="white-space:pre-line;color:#444">${esc(doc.customer?.address)}</div>${[doc.customer?.phone, doc.customer?.email].filter(Boolean).map(v => `<div style="color:#444;margin-top:2px">${esc(v)}</div>`).join('')}</div><table style="width:300px;border-collapse:collapse">${meta}</table></div>
 ${doc.title ? `<div style="margin:26px 0 0;font-size:15px;font-weight:700">${esc(doc.title)}</div>` : '<div style="height:8px"></div>'}
 <table style="width:100%;border-collapse:collapse;margin-top:12px"><thead><tr style="background:#e9eaec"><th style="text-align:left;padding:10px 8px;font-weight:700">Item</th><th style="width:90px;padding:10px 8px;font-weight:700;text-align:center">${qtyHead}</th><th style="width:100px;text-align:right;padding:10px 8px;font-weight:700">${unitHead}</th><th style="width:100px;text-align:right;padding:10px 8px;font-weight:700">Total (£)</th></tr></thead><tbody>${items}</tbody></table>
-<div style="display:flex;justify-content:flex-end"><table style="width:300px;border-collapse:collapse;margin-top:2px">${sums.join('')}</table></div>
-${included.length ? `<div style="margin-top:22px"><div style="font-size:14px;font-weight:700;margin-bottom:8px">What's included${per ? ' in every visit' : ''}</div><div style="display:grid;grid-template-columns:1fr 1fr;column-gap:40px;row-gap:5px">${included.map(l => `<div style="padding:0 0 0 22px;position:relative"><span style="position:absolute;left:2px;color:#16a34a">✓</span>${esc(l)}</div>`).join('')}</div></div>` : ''}
+<div style="display:flex;justify-content:flex-end;break-inside:avoid;page-break-inside:avoid"><table style="width:300px;border-collapse:collapse;margin-top:2px">${sums.join('')}</table></div>
+${included.length ? `<div style="margin-top:22px;break-inside:avoid;page-break-inside:avoid"><div style="font-size:14px;font-weight:700;margin-bottom:8px">What's included${per ? ' in every visit' : ''}</div><div style="display:grid;grid-template-columns:1fr 1fr;column-gap:40px;row-gap:5px">${included.map(l => `<div style="padding:0 0 0 22px;position:relative;break-inside:avoid;page-break-inside:avoid"><span style="position:absolute;left:2px;color:#16a34a">✓</span>${esc(l)}</div>`).join('')}</div></div>` : ''}
 ${doc.extras ? `<div style="margin-top:16px"><span style="font-weight:700">Optional extras: </span>${esc(doc.extras)}</div>` : ''}
 ${doc.notes ? `<div style="margin-top:16px;white-space:pre-line">${esc(doc.notes)}</div>` : ''}
 ${doc.terms ? `<div style="margin-top:14px;color:#6b7280;font-size:12px;white-space:pre-line">${esc(doc.terms)}</div>` : ''}
 ${sign}
-<div style="flex:1;min-height:24px"></div>
-<div style="display:grid;grid-template-columns:1.12fr 1fr;gap:22px;align-items:start">${pay.length ? `<div style="${box}"><div style="font-size:14px;font-weight:700;margin-bottom:8px">Bank details</div><table style="width:100%;border-collapse:collapse">${[...pay, ['Reference', doc.number]].map(([k, v]) => `<tr><td style="padding:3px 12px 3px 0;color:#333;white-space:nowrap">${esc(k)}</td><td style="padding:3px 0;text-align:right;white-space:nowrap">${esc(v)}</td></tr>`).join('')}</table></div>` : '<div></div>'}
+<div style="flex:1;min-height:20px"></div>
+<div style="display:grid;grid-template-columns:1.12fr 1fr;gap:22px;align-items:start;break-inside:avoid;page-break-inside:avoid">${pay.length ? `<div style="${box}"><div style="font-size:14px;font-weight:700;margin-bottom:8px">Bank details</div><table style="width:100%;border-collapse:collapse">${[...pay, ['Reference', doc.number]].map(([k, v]) => `<tr><td style="padding:3px 12px 3px 0;color:#333;white-space:nowrap">${esc(k)}</td><td style="padding:3px 0;text-align:right;white-space:nowrap">${esc(v)}</td></tr>`).join('')}</table></div>` : '<div></div>'}
 <div style="${box};text-align:center;padding:18px 20px"><div style="font-weight:700;font-size:14px">${isQuote ? 'Ready to book? Just reply to confirm.' : 'Thank you for choosing Coreserve.'}</div><div style="color:#333;margin-top:10px">${esc(company.phone)} · ${esc(company.web)}</div></div></div>
 </div>`;
 }
@@ -162,14 +162,22 @@ async function toPng(kind, doc, paidPence) {
   ctx.scale(2, 2); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 794, height); ctx.drawImage(img, 0, 0);
   return new Promise(ok => canvas.toBlob(ok, 'image/png'));
 }
+/** A document a little over one A4 page is scaled down to fit it; a longer one flows onto more pages with each block kept whole. */
+export function fitOnePage(d) {
+  const page = d.querySelector('.doc-page'); if (!page) return;
+  page.style.setProperty('min-height', '0', 'important');
+  const height = page.scrollHeight, room = 1070; // usable height of the first A4 page, in CSS pixels
+  if (height > room && height <= room * 1.18) { const z = room / height; page.style.zoom = z; page.style.width = 794 / z + 'px'; page.style.setProperty('min-height', `calc(284mm / ${z})`, 'important'); }
+  else page.style.removeProperty('min-height');
+}
 function printPdf(kind, doc, paidPence) {
   const frame = Object.assign(document.createElement('iframe'), {title: 'Print'}); frame.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0';
   document.body.append(frame);
   const w = frame.contentWindow;
   w.document.open();
-  w.document.write(`<!doctype html><html><head><title>${esc(doc.number || kind)} – ${esc(doc.customer?.name || '')}</title><style>@page{size:A4;margin:0}html,body{margin:0}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}</style></head><body>${docHtml(kind, doc, {logo: location.origin + LOGO, paidPence})}</body></html>`);
+  w.document.write(`<!doctype html><html><head><title>${esc(doc.number || kind)} – ${esc(doc.customer?.name || '')}</title><style>@page{size:A4;margin:14mm 0 12mm}@page:first{margin-top:0}html,body{margin:0}.doc-page{min-height:284mm!important;padding-bottom:0!important}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}</style></head><body>${docHtml(kind, doc, {logo: location.origin + LOGO, paidPence})}</body></html>`);
   w.document.close();
-  const go = () => { w.focus(); w.print(); setTimeout(() => frame.remove(), 60000); };
+  const go = () => { fitOnePage(w.document); w.focus(); w.print(); setTimeout(() => frame.remove(), 60000); };
   const img = w.document.querySelector('img'); if (img && !img.complete) img.onload = img.onerror = go; else setTimeout(go, 150);
 }
 const waPhone = p => { let d = String(p || '').replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2); if (d.startsWith('0')) d = '44' + d.slice(1); return d; };
