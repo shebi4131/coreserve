@@ -1,7 +1,7 @@
 'use client';
 import {useMemo, useState} from 'react';
 import Link from 'next/link';
-import {ArrowRight, BriefcaseBusiness, CalendarCheck, CalendarClock, CheckCircle2, Clock3, Download, FileText, GripVertical, HandCoins, Inbox, MessageCircle, Phone, Plus, Search, XCircle} from 'lucide-react';
+import {ArrowRight, BriefcaseBusiness, CalendarCheck, CalendarDays, CalendarClock, CheckCircle2, Clock3, Download, FileText, GripVertical, HandCoins, Inbox, MessageCircle, Phone, Plus, Search, XCircle} from 'lucide-react';
 import {api} from '../lib/api';
 import {has} from '../lib/permissions.mjs';
 import {customOptions, finance, gbp, leadSources} from '../lib/operations.mjs';
@@ -185,7 +185,7 @@ export default function LeadsHub({page, state, user, refresh}) {
     : page === 'invoices' && (canQuote || has(user, 'finance.edit')) ? <button className="button" onClick={() => setDialog({type: 'pick-invoice'})}><Plus size={16} />Create invoice</button> : null;
   const heading = <div className="page-heading"><div><span className="eyebrow">{eyebrow}</span><h1>{title}</h1><p>{copy}</p></div>
     <div className="page-actions">{['leads', 'pipeline', 'quotes', 'bookings', 'lead-reports', 'invoices'].includes(page) && <RangeSelect range={range} setRange={setRange} custom={page === 'pipeline'} />}
-      {page === 'pipeline' && range === 'custom' && <div className="date-span"><label><span>From</span><input type="date" value={from} max={to || undefined} onChange={e => setFrom(e.target.value)} /></label><label><span>To</span><input type="date" value={to} min={from || undefined} onChange={e => setTo(e.target.value)} /></label></div>}{extra}{page === 'leads' && has(user, 'enquiries.create') && <Link className="button" href="/enquiries/?open=new">Add lead</Link>}</div></div>;
+      {page === 'pipeline' && range === 'custom' && <div className="date-span"><label><span>From</span><input type="date" value={from} max={to || undefined} onChange={e => setFrom(e.target.value)} /></label><label><span>To</span><input type="date" value={to} min={from || undefined} onChange={e => setTo(e.target.value)} /></label></div>}{extra}{page === 'leads' && has(user, 'jobs.view') && <Link className="button" href="/schedule/?view=month"><CalendarDays size={17} />See schedule</Link>}</div></div>;
   const toolbar = <div className="op-toolbar"><label className="op-search"><Search size={18} /><input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search name, phone, postcode or service…" aria-label="Search leads" /></label>
     <label className="op-filter"><Inbox size={16} /><select aria-label="Lead source" value={source} onChange={e => setSource(e.target.value)}>{['All', ...sources].map(s => <option key={s} value={s}>{s === 'All' ? 'All sources' : s}</option>)}</select></label></div>;
 

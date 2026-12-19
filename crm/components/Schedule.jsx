@@ -13,9 +13,10 @@ const tone = status => ({'Unassigned': 'grey', 'Assigned': 'blue', 'In progress'
 const byTime = (a, b) => String(a.time || '').localeCompare(String(b.time || ''));
 const views = [['day', 'Today', Sun], ['week', 'Week', CalendarRange], ['month', 'Month', CalendarDays]];
 
-export default function Schedule({jobs, date, setDate, today, onOpen, assignee, onCreate, initialView = 'week'}) {
+export default function Schedule({jobs, date, setDate, today, onOpen, assignee, onCreate, initialView = 'month'}) {
   const [view, setView] = useState(initialView);
-  useEffect(() => { try { const saved = localStorage.getItem('crm.schedule.view'); if (views.some(v => v[0] === saved)) setView(saved); } catch {} }, []);
+  // A link can ask for a view (?view=month); otherwise the last view picked on this device is used.
+  useEffect(() => { try { const asked = new URLSearchParams(window.location.search).get('view'), saved = localStorage.getItem('crm.schedule.view'); const pick = [asked, saved].find(v => views.some(x => x[0] === v)); if (pick) setView(pick); } catch {} }, []);
   const choose = v => { setView(v); try { localStorage.setItem('crm.schedule.view', v); } catch {} };
   const on = d => jobs.filter(j => j.date === d).sort(byTime);
   const step = n => setDate(view === 'day' ? addDays(date, n) : view === 'week' ? addDays(date, 7 * n) : addMonths(date, n));

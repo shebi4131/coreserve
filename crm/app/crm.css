@@ -252,6 +252,15 @@ td>strong{font-weight:700}
 .week-chips>span{position:relative;display:grid;place-items:center;width:24px;height:24px;border-radius:6px;background:#eef1f4;color:#93a2b1;font-size:11px;font-weight:700}
 .week-chips .daytime{background:var(--teal-100);color:var(--teal-600)}
 .week-chips .evening{background:var(--blue-100);color:var(--blue-600)}
+.avail-key{display:flex;flex-wrap:wrap;align-items:center;gap:12px 28px;margin:0 0 18px;padding:16px 20px;border:1px solid var(--border,#e3e8ef);border-radius:var(--radius,12px);background:var(--surface,#fff)}
+.avail-key>strong{font-size:14px;flex:0 0 auto}
+.avail-key ul{display:flex;flex-wrap:wrap;gap:12px 28px;margin:0;padding:0;list-style:none}
+.avail-key li{display:flex;align-items:center;gap:10px}
+.avail-key li .week-chips{margin:0}
+.avail-key li .week-chips>span{width:30px;height:30px;font-size:13px}
+.avail-key li b{display:block;font-size:13.5px}
+.avail-key li small{display:block;color:var(--muted);font-size:12.5px}
+.avail-key p{flex-basis:100%;margin:0;color:var(--muted);font-size:12.5px}
 
 /* ---------- Pagination ---------- */
 .pagination{display:flex;align-items:center;justify-content:space-between;gap:12px 20px;flex-wrap:wrap;padding:14px 20px;border-top:1px solid var(--border);background:var(--surface)}
