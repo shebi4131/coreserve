@@ -95,7 +95,7 @@ export default function CleanerMap({state, user, run, busy}) {
 
   const fitAll = () => {
     const L = LRef.current, map = mapRef.current; if (!L || !map) return;
-    const points = [...visible.map(p => p.at), target?.at].filter(Boolean);
+    const points = [...visible.map(p => p.at), ...openWork.map(w => coords[w.postcode]), target?.at].filter(Boolean);
     if (points.length === 1) map.setView(points[0], 12); else if (points.length) map.fitBounds(L.latLngBounds(points), {padding: [40, 40], maxZoom: 13});
   };
 
@@ -123,14 +123,22 @@ export default function CleanerMap({state, user, run, busy}) {
       L.marker(at, {icon: L.divIcon({className: 'cm-icon', html, iconSize: [32, 32], iconAnchor: [16, 16], popupAnchor: [0, -14]}), title: p.c.name, zIndexOffset: p.status === 'free' ? 500 : 0})
         .bindPopup(popup, {maxWidth: 280}).on('click', () => setSelected(p.c.id)).addTo(layer);
     }
+    // Every job or booking that still needs a cleaner blinks red. Click one to find the nearest cleaners.
+    const jobSeen = {};
+    for (const w of openWork) {
+      const at0 = coords[w.postcode]; if (!at0 || w.key === target?.key) continue;
+      const k = at0.join(','), n = (jobSeen[k] = (jobSeen[k] || 0) + 1) - 1, at = n ? [at0[0] + 0.003 * n, at0[1] - 0.004 * n] : at0;
+      L.marker(at, {icon: L.divIcon({className: 'cm-icon', html: '<span class="cm-pin target small">JOB</span>', iconSize: [30, 30], iconAnchor: [15, 15]}), zIndexOffset: 800, title: w.label + ' · click to find a cleaner'})
+        .on('click', () => choose(w.key)).addTo(layer);
+    }
     if (target?.at) {
       L.marker(target.at, {icon: L.divIcon({className: 'cm-icon', html: '<span class="cm-pin target">JOB</span>', iconSize: [36, 36], iconAnchor: [18, 18]}), zIndexOffset: 1000, title: target.label})
         .bindPopup(`<div class="cm-pop"><strong>${esc(target.label)}</strong><p>📍 ${esc(target.postcode)}</p></div>`).addTo(layer);
     }
-    const fitKey = (target?.postcode || '') + '|' + visible.length;
+    const fitKey = (target?.postcode || '') + '|' + visible.length + '|' + openWork.filter(w => coords[w.postcode]).length;
     if (fitted.current !== fitKey && (visible.length || target?.at)) { fitted.current = fitKey; fitAll(); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, visible.map(p => p.c.id + p.status + p.at).join(), show.ranges, target, workOn]);
+  }, [ready, visible.map(p => p.c.id + p.status + p.at).join(), show.ranges, target, workOn, openWork, coords]);
 
   // The chosen cleaner gets a ring, and a dashed line joins them to the job. Pins are not redrawn, so an open popup stays.
   const lineTo = target?.at ? (nearest.find(p => p.c.id === selected) || nearest[0])?.c.id : '';
@@ -172,8 +180,8 @@ export default function CleanerMap({state, user, run, busy}) {
       <div className="page-actions"><button className="button secondary" onClick={fitAll}><Expand size={17} />Fit all</button></div></div>
 
     <div className="cm-key">
-      {['free', 'busy', 'away', 'applicant', 'off'].map(k => <div key={k}><span className={'cm-pin ' + k}>{counts[k]}</span><div><b>{STATUS[k][0]}</b><small>{STATUS[k][1]}</small></div></div>)}
-      <div><span className="cm-pin target">JOB</span><div><b>Job to fill</b><small>The work you are finding a cleaner for.</small></div></div>
+      {['free', 'busy', 'away', 'applicant', 'off'].map(k => <div key={k} className="cm-key-item"><span className={'cm-pin ' + k}>{counts[k]}</span><div><b>{STATUS[k][0]}</b><small>{STATUS[k][1]}</small></div></div>)}
+      <div className="cm-key-item"><span className="cm-pin target">{openWork.length}</span><div><b>Needs a cleaner</b><small>Jobs and bookings with nobody yet. Blinks; click one to find the nearest.</small></div></div>
     </div>
 
     <div className="cm-toolbar">
