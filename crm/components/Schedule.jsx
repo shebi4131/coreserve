@@ -9,7 +9,7 @@ const addDays = (s, n) => { const d = toDate(s); d.setUTCDate(d.getUTCDate() + n
 const addMonths = (s, n) => { const d = toDate(s); const day = d.getUTCDate(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + n); const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate(); d.setUTCDate(Math.min(day, last)); return toKey(d); };
 const weekStart = s => addDays(s, -((toDate(s).getUTCDay() + 6) % 7));
 const fmt = (s, o) => new Intl.DateTimeFormat('en-GB', {...o, timeZone: 'UTC'}).format(toDate(s));
-const tone = status => ({'Unassigned': 'grey', 'Assigned': 'blue', 'In progress': 'amber', 'Awaiting review': 'purple', 'Completed': 'green', 'Cancelled': 'red', 'Re-clean requested': 'red'})[status] || 'blue';
+const tone = status => ({'Unassigned': 'grey', 'Assigned': 'blue', 'In progress': 'amber', 'Awaiting review': 'purple', 'Completed': 'green', 'Cancelled': 'red', 'Re-clean requested': 'red', 'Visit done': 'green', 'Visit missed': 'red', 'Visit skipped': 'grey', 'To confirm': 'amber', 'Regular visit': 'blue'})[status] || 'blue';
 const byTime = (a, b) => String(a.time || '').localeCompare(String(b.time || ''));
 const views = [['day', 'Today', Sun], ['week', 'Week', CalendarRange], ['month', 'Month', CalendarDays]];
 

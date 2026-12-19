@@ -3,13 +3,15 @@ import {days,slots,financialFields,sensitiveCleanerFields,leadSources,leadStatus
 import {offerStatus} from './portal.mjs';
 import {cleanDoc,docTotals,standardPurposes} from '../lib/documents.mjs';
 import {notify,staff,jobChanged} from './notifications.mjs';
+import {visitStatuses,regularTotals,weekOf} from '../lib/regular.mjs';
+import {visitPatterns,weekDays} from '../lib/documents.mjs';
 const t=(value,max=1000)=>typeof value==='string'?value.trim().slice(0,max):'';
 function date(v){const value=t(v,10),stamp=Date.parse(value+'T12:00:00Z');if(value&&(!/^\d{4}-\d{2}-\d{2}$/.test(value)||!Number.isFinite(stamp)||new Date(stamp).toISOString().slice(0,10)!==value))deny('Enter a valid date.',400);return value;}
 function choice(v,options,fallback){const value=t(v);if(!value)return fallback;if(!options.includes(value))deny('Choose a valid option: '+value,400);return value;}
 function amount(v){if(v===''||v===null||v===undefined)return null;if(typeof v!=='number'||!Number.isSafeInteger(v)||v<0||v>1000000000)deny('Enter a non-negative amount with no more than two decimal places.',400);return v;}
 function number(v,max=10000){if(v===''||v===null||v===undefined)return null;const n=Number(v);if(!Number.isFinite(n)||n<0||n>max)deny('Enter a valid non-negative number.',400);return n;}
 function financeFields(u,b,existing,data,keys=financialFields){for(const key of keys){if(!(key in b))continue;if(!has(u,'finance.view'))need(u,'finance.edit');const value=amount(b[key]);if(value!==(existing?.[key]??null))need(u,'finance.edit');data[key]=value;}}
-export function redact(u,record,kind){const result={...record},quoteOk=has(u,'finance.view')||has(u,'quotes.view');if(!has(u,'finance.view')){if(kind==='jobs'&&has(u,'portal.subcontract')&&record.cleaner===u.id&&record.cleanerPayPence!=null)result.yourPayPence=record.cleanerPayPence;for(const field of [...financialFields,'hourlyRatePence','paymentStatus','invoice','payments'])if(!(field==='quotePence'&&quoteOk))delete result[field];}if(kind==='cleaners'&&!has(u,'cleaners.sensitive'))for(const field of sensitiveCleanerFields)delete result[field];if(!quoteOk){delete result.quoteDoc;delete result.invoiceDoc;}if(!has(u,'jobs.view_all')&&!has(u,'enquiries.view'))delete result.internalNotes;return result;}
+export function redact(u,record,kind){const result={...record},quoteOk=has(u,'finance.view')||has(u,'quotes.view');if(!has(u,'finance.view')){if(kind==='jobs'&&has(u,'portal.subcontract')&&record.cleaner===u.id&&record.cleanerPayPence!=null)result.yourPayPence=record.cleanerPayPence;for(const field of [...financialFields,'hourlyRatePence','paymentStatus','invoice','payments'])if(!(field==='quotePence'&&quoteOk))delete result[field];}if(kind==='cleaners'&&!has(u,'cleaners.sensitive'))for(const field of sensitiveCleanerFields)delete result[field];if(!quoteOk){delete result.quoteDoc;delete result.invoiceDoc;}if(result.regular&&!has(u,'finance.view')){result.regular={...result.regular};delete result.regular.pricePence;delete result.regular.payPence;}if(!has(u,'jobs.view_all')&&!has(u,'enquiries.view'))delete result.internalNotes;return result;}
 export function normalizeOperation(kind,b,existing={},u={owner:true}){
  const data={...existing};delete data.id;delete data.version;
  const set=(keys,max=1000)=>{for(const key of keys)if(key in b)data[key]=t(b[key],max);};
@@ -49,7 +51,7 @@ export function normalizeOperation(kind,b,existing={},u={owner:true}){
   // A lead's quote is sales work (quotes.manage); a job's price, costs and payments are finance.
   if(kind==='enquiries'){if('quotePence' in b){const value=amount(b.quotePence);if(value!==(existing.quotePence??null)&&!has(u,'quotes.manage')&&!has(u,'finance.edit'))deny('Quote permission is required.');data.quotePence=value;}financeFields(u,b,existing,data,financialFields.filter(k=>k!=='quotePence'));}
   else{financeFields(u,b,existing,data,financialFields.filter(k=>k!=='amountPaidPence'||!Array.isArray(data.payments)&&!('payments' in b)));
-   if('payments' in b){if(!Array.isArray(b.payments)||b.payments.length>200)deny('Invalid payment list.',400);const today=new Date().toISOString().slice(0,10);const list=b.payments.map(p=>({id:t(p?.id,60)||crypto.randomUUID(),date:date(p?.date)||today,amountPence:amount(p?.amountPence),method:t(p?.method,60)||'Other',note:t(p?.note,300)}));if(list.some(p=>!p.amountPence))deny('Each payment needs an amount above zero.',400);if(JSON.stringify(list)!==JSON.stringify(existing.payments||[]))need(u,'finance.edit');data.payments=list;data.amountPaidPence=paymentsTotal(list);}
+   if('payments' in b){if(!Array.isArray(b.payments)||b.payments.length>200)deny('Invalid payment list.',400);const today=new Date().toISOString().slice(0,10);const list=b.payments.map(p=>({id:t(p?.id,60)||crypto.randomUUID(),date:date(p?.date)||today,amountPence:amount(p?.amountPence),method:t(p?.method,60)||'Other',note:t(p?.note,300),...(p?.week?{week:weekOf(date(p.week))}:{})}));if(list.some(p=>!p.amountPence))deny('Each payment needs an amount above zero.',400);if(JSON.stringify(list)!==JSON.stringify(existing.payments||[]))need(u,'finance.edit');data.payments=list;data.amountPaidPence=paymentsTotal(list);}
    data.paymentStatus=paymentStatusFor(Number(data.quotePence)||0,Number(data.amountPaidPence)||0,data.paymentStatus);}
   // Quote and invoice documents. Saving a lead's quote sets its quoted amount to the quote total.
   for(const [key,type] of [['quoteDoc','quote'],['invoiceDoc','invoice']])if(key in b){
@@ -86,6 +88,8 @@ export async function operations(req,env,u,context){
  }
  const unbook=path.match(/^\/api\/leads\/([^/]+)\/remove-(booking|job)$/);
  if(unbook&&method==='POST')return removeStage(req,env,u,context,unbook[1],unbook[2]);
+ const reg=path.match(/^\/api\/jobs\/([^/]+)\/regular$/);
+ if(reg&&method==='POST')return regularJob(req,env,u,context,reg[1]);
  const jobOps=path.match(/^\/api\/operations\/jobs\/([^/]+)$/);
  if(jobOps&&method==='PATCH'){
   need(u,'jobs.view');if(!has(u,'jobs.edit')&&!has(u,'finance.edit'))deny();const existing=await one(env,jobOps[1],'jobs');if(!existing||!canJob(u,existing))deny('Job not found.',404);const b=await body(req),data=normalizeOperation('jobs',b,existing,u);if(has(u,'jobs.edit')){data.customer=data.name;data.notes=data.details||data.notes;}
@@ -134,7 +138,7 @@ export async function syncCustomers(env,context){
 /** The lead stage to go back to when a booking is removed. */
 const backStage=r=>{const s=r.stageBeforeBooking;return s&&!['Booked','Lost','Not Interested'].includes(s)?s:r.quoteDoc||r.quoteSentAt?'Quote Sent':'Contacted';};
 // Job-only details dropped when a job goes back to being a booking.
-const jobOnly=['title','customer','notes','date','time','end','status','checklist','cleaner','supervisor','assignmentStatus','cleanerProfileId','completionDate','reviewCycleAt','declinedBy','declineNote'];
+const jobOnly=['regular','visits','title','customer','notes','date','time','end','status','checklist','cleaner','supervisor','assignmentStatus','cleanerProfileId','completionDate','reviewCycleAt','declinedBy','declineNote'];
 /**
  * Step back one stage. A job goes back to Bookings (its customer, quote and price are kept; date, cleaner and checklist go).
  * A booking goes back to the lead stage it had before it was booked. A lead can then be deleted for good.
@@ -161,4 +165,41 @@ async function removeStage(req,env,u,{body,one,save,audit,json,cors},key,what){
  const stage=backStage(lead),data={...lead,leadStatus:stage,stage,bookingStatus:'Not booked'};delete data.bookedAt;delete data.stageBeforeBooking;
  const record=await save(env,'enquiries',data,lead.id,Number(b.version)||0);await audit(env,u,'Removed booking, back to '+stage,record.id);
  return json({ok:true,stage},200,cors);
+}
+
+/**
+ * Regular jobs: set up or change the schedule, mark a visit, pause, end or resume, and record a week's payment.
+ * The job's price and cleaner pay follow the visits done, so reports and the dashboard stay right.
+ */
+async function regularJob(req,env,u,{body,one,save,audit,json,cors,canJob},id){
+ need(u,'jobs.view');const b=await body(req),job=await one(env,id,'jobs');if(!job||!canJob(u,job))deny('Job not found.',404);
+ const data={...job};delete data.id;delete data.version;const r={...(job.regular||{})},action=t(b.action,20);let note='';
+ const hhmm=v=>{const x=t(v,5);if(x&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(x))deny('Enter a valid time.',400);return x;};
+ if(action==='setup'){
+  need(u,'jobs.edit');r.pattern=choice(b.pattern,visitPatterns,'Weekly');r.days=Array.isArray(b.days)?weekDays.filter(d=>b.days.includes(d)):[];
+  if(['Weekly','Fortnightly','Specific days'].includes(r.pattern)&&!r.days.length)deny('Choose the days of the week.',400);
+  r.hours=number(b.hours,24);r.start=hhmm(b.start);r.from=date(b.from)||job.date;if(!r.from)deny('Choose the first visit date.',400);r.until=date(b.until);if(r.until&&r.until<r.from)deny('The end date is before the first visit.',400);
+  for(const k of ['pricePence','payPence'])if(k in b){const v=amount(b[k]);if(v!==(job.regular?.[k]??null))need(u,'finance.edit');r[k]=v;}
+  r.status=r.until&&r.until<new Date().toISOString().slice(0,10)?'Ended':r.status==='Paused'?'Paused':'Active';r.pauses=r.pauses||[];data.regular=r;
+  if(!job.regular)data.date=r.from;if(r.start)data.time=r.start;note=job.regular?'Changed regular schedule':'Made job regular';
+ }else{
+  if(!job.regular)deny('This is not a regular job.',400);
+  if(action==='visit'){
+   if(!has(u,'jobs.edit')&&!(has(u,'jobs.work')&&[job.cleaner,job.supervisor].includes(u.id)))deny();
+   const day=date(b.date);if(!day)deny('Choose the visit date.',400);const status=t(b.status,20);if(status&&!visitStatuses.includes(status))deny('Choose Done, Missed or Skipped.',400);
+   const list=(job.visits||[]).filter(v=>v.date!==day);if(status)list.push({date:day,status,note:t(b.note,300),by:u.name,at:new Date().toISOString()});
+   data.visits=list.sort((a,c)=>a.date.localeCompare(c.date)).slice(-1000);note=`Visit ${day}: ${status||'cleared'}`;
+  }else if(action==='pause'){need(u,'jobs.edit');const from=date(b.from),to=date(b.to);if(!from)deny('Choose when the pause starts.',400);if(to&&to<from)deny('The pause ends before it starts.',400);r.pauses=[...(r.pauses||[]),{from,to,note:t(b.note,200)}].slice(-50);data.regular=r;note='Paused regular visits from '+from;}
+  else if(action==='unpause'){need(u,'jobs.edit');const i=Number(b.index);r.pauses=(r.pauses||[]).filter((_,k)=>k!==i);data.regular=r;note='Removed a pause';}
+  else if(action==='end'){need(u,'jobs.edit');r.until=date(b.until)||new Date().toISOString().slice(0,10);r.status='Ended';data.regular=r;note='Ended regular cleaning on '+r.until;}
+  else if(action==='resume'){need(u,'jobs.edit');r.until='';r.status='Active';data.regular=r;note='Resumed regular cleaning';}
+  else if(action==='remove'){need(u,'jobs.edit');delete data.regular;delete data.visits;note='Made job one-off';}
+  else if(action==='pay'){
+   need(u,'finance.edit');const week=weekOf(date(b.week)||new Date().toISOString().slice(0,10)),value=amount(b.amountPence);if(!value)deny('Enter an amount above zero.',400);
+   data.payments=[...(job.payments||[]),{id:crypto.randomUUID(),date:date(b.date)||new Date().toISOString().slice(0,10),amountPence:value,method:t(b.method,60)||'Bank transfer',note:t(b.note,300)||'Week of '+week,week}];note='Recorded payment for week of '+week;
+  }else deny('Unknown action.',400);
+ }
+ if(data.regular){const tot=regularTotals(data);data.quotePence=tot.quotePence;data.cleanerPayPence=tot.cleanerPayPence;}
+ data.amountPaidPence=paymentsTotal(data.payments||[]);data.paymentStatus=paymentStatusFor(Number(data.quotePence)||0,data.amountPaidPence,data.paymentStatus);
+ const record=await save(env,'jobs',data,id,Number(b.version)||0);await audit(env,u,note,id);return json(redact(u,record,'jobs'),200,cors);
 }

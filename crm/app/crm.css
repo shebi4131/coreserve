@@ -911,3 +911,38 @@ dl.record-detail dd{margin:0;overflow-wrap:anywhere}
 .cm-tag.busy{background:#f59e0b}.cm-tag.away{background:#94a3b8}.cm-tag.off{background:#475569}.cm-tag.applicant{background:#2563eb}
 .cm-week{display:flex;gap:3px;margin-top:8px}.cm-week span{display:grid;place-items:center;width:22px;height:22px;border-radius:6px;background:#eef2f6;color:#94a3b8;font-size:11px;font-weight:700}.cm-week span.on{background:#dcfce7;color:#15803d}
 @media (max-width:1100px){.cm-layout{grid-template-columns:1fr}.cm-side{max-height:none;min-height:0}}
+
+/* Regular cleaning on a job */
+.regular-panel .section-title p{max-width:520px}
+.reg-state{padding:4px 12px;border-radius:99px;font-size:12.5px!important;font-weight:700!important;color:#fff!important;background:#16a34a}
+.reg-state.paused{background:#f59e0b}.reg-state.ended{background:#64748b}
+.reg-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:0 0 14px}
+.reg-facts div{padding:10px 12px;border:1px solid var(--border);border-radius:12px;background:var(--surface-2,#f8fafc)}
+.reg-facts dt{font-size:12px;color:var(--muted);font-weight:600}.reg-facts dd{margin:2px 0 0;font-weight:700;font-size:14.5px}.reg-facts dd.owed{color:#b45309}
+.reg-buttons{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+.reg-form{margin:0 0 16px;padding:14px;border:1px dashed var(--border);border-radius:12px}
+.reg-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px 12px}.reg-wide{grid-column:1/-1}
+.reg-days{margin:10px 0 4px}.reg-hint{font-size:12.5px;margin:6px 0 12px}
+.reg-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 0 10px;flex-wrap:wrap}
+.reg-head h3,.reg-pauses h3{display:flex;align-items:center;gap:7px;font-size:15px;margin:0}
+.reg-nav{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600}
+.reg-visits{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:6px}
+.reg-visits li{display:grid;grid-template-columns:92px 1fr auto auto;align-items:center;gap:10px;padding:8px 12px;border:1px solid var(--border);border-radius:11px;font-size:13.5px}
+.reg-visits li.today{border-color:#2563eb;box-shadow:0 0 0 1px #2563eb inset}
+.reg-date b{display:inline-block;width:34px}.reg-time{color:var(--muted)}
+.reg-chip{padding:2px 10px;border-radius:99px;font-size:12px;font-weight:700;background:#e0ecff;color:#1d4ed8}
+.v-done .reg-chip{background:#dcfce7;color:#15803d}.v-missed .reg-chip{background:#fee2e2;color:#b91c1c}.v-skipped .reg-chip{background:#eef2f6;color:#64748b}.v-to-confirm .reg-chip{background:#fef3c7;color:#b45309}
+.v-skipped{opacity:.7}
+.reg-actions{display:flex;gap:4px}.reg-actions .chip-button{display:inline-flex;align-items:center;gap:4px}
+.reg-actions .chip-button.on{background:#0f172a;color:#fff;border-color:#0f172a}
+.reg-pauses{margin:0 0 16px}.reg-pauses ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
+.reg-pauses li{display:flex;justify-content:space-between;gap:10px;padding:8px 12px;border-radius:10px;background:#fffbeb;font-size:13.5px}
+.reg-table{width:100%;border-collapse:collapse;font-size:13.5px}.reg-table th,.reg-table td{padding:8px 10px;border-bottom:1px solid var(--border);text-align:left;white-space:nowrap}
+.reg-table th{font-size:12px;color:var(--muted)}
+.reg-pay{padding:2px 10px;border-radius:99px;font-size:12px;font-weight:700;background:#eef2f6;color:#64748b}
+.reg-pay.paid{background:#dcfce7;color:#15803d}.reg-pay.unpaid{background:#fee2e2;color:#b91c1c}.reg-pay.part-paid,.reg-pay.to-confirm{background:#fef3c7;color:#b45309}
+.reg-payrow td{background:#f8fafc;white-space:normal}
+.reg-payform{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.reg-payform>span{font-weight:600;margin-right:auto}.reg-payform label{display:flex;flex-direction:row;align-items:center;gap:4px;margin:0}.reg-payform input{width:90px}.reg-payform select{width:auto}
+.reg-remove{margin-top:12px;font-size:12.5px;color:var(--muted)}
+.reg-hero{display:flex;align-items:center;gap:8px;margin:6px 0 14px}
+@media (max-width:700px){.reg-visits li{grid-template-columns:1fr auto}.reg-time{display:none}}

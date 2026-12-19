@@ -8,6 +8,7 @@ import Link from 'next/link';
 import {api} from '../lib/api';
 import {has} from '../lib/permissions.mjs';
 import {days, ukToday} from '../lib/operations.mjs';
+import {isRegular, nextVisit, plannedDates} from '../lib/regular.mjs';
 import {availableOn, cleanerPostcode, fmtMiles, geocode, miles, normPostcode, recordPostcode, slotFor, weekday} from '../lib/geo.mjs';
 
 const STATUS = {
@@ -38,8 +39,8 @@ export default function CleanerMap({state, user, run, busy}) {
   // Work that still needs a cleaner: upcoming jobs with nobody assigned, and bookings not turned into jobs yet.
   const today = ukToday();
   const openWork = useMemo(() => [
-    ...(state.jobs || []).filter(j => !j.cleaner && !j.cleanerProfileId && !['Cancelled', 'Completed'].includes(j.status) && (j.date || '') >= today)
-      .map(j => ({key: 'job:' + j.id, kind: 'job', record: j, date: j.date, time: j.time, postcode: recordPostcode(j), label: `${niceDate(j.date)} · ${j.service || j.title || 'Job'} · ${j.customer || j.name || ''}`})),
+    ...(state.jobs || []).map(j => isRegular(j) ? (j.regular.status === 'Ended' ? null : {...j, date: nextVisit(j, today) || '', time: j.regular.start || j.time}) : j).filter(j => j && !j.cleaner && !j.cleanerProfileId && !['Cancelled', 'Completed'].includes(j.status) && (j.date || '') >= today)
+      .map(j => ({key: 'job:' + j.id, kind: 'job', record: state.jobs.find(x => x.id === j.id), date: j.date, time: j.time, postcode: recordPostcode(j), label: `${niceDate(j.date)} · ${j.service || j.title || 'Job'} · ${j.customer || j.name || ''}`})),
     ...(state.enquiries || []).filter(l => l.leadStatus === 'Booked' && !l.cleanerProfileId && (l.preferredDate || today) >= today)
       .map(l => ({key: 'lead:' + l.id, kind: 'lead', record: l, date: l.preferredDate || today, time: '', postcode: recordPostcode(l), label: `${l.preferredDate ? niceDate(l.preferredDate) : 'No date'} · ${l.service || 'Booking'} · ${l.name || ''} (booking)`})),
   ].sort((a, b) => String(a.date).localeCompare(String(b.date))), [state.jobs, state.enquiries, today]);
@@ -56,7 +57,8 @@ export default function CleanerMap({state, user, run, busy}) {
   // Jobs and bookings each cleaner already has on the chosen day.
   const workOn = useMemo(() => {
     const by = {};
-    for (const j of state.jobs || []) if (j.cleanerProfileId && j.date === day && j.status !== 'Cancelled') (by[j.cleanerProfileId] ||= []).push(j);
+    // Regular jobs count on each day a visit is planned.
+    for (const j of state.jobs || []) if (j.cleanerProfileId && j.status !== 'Cancelled' && (isRegular(j) ? plannedDates(j, day, day).length : j.date === day)) (by[j.cleanerProfileId] ||= []).push(isRegular(j) ? {...j, time: j.regular.start || j.time} : j);
     for (const l of state.enquiries || []) if (l.cleanerProfileId && l.leadStatus === 'Booked' && l.preferredDate === day) (by[l.cleanerProfileId] ||= []).push(l);
     return by;
   }, [state.jobs, state.enquiries, day]);

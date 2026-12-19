@@ -9,6 +9,8 @@ import {explicit, has, pagePermission} from '../lib/permissions.mjs';
 import RoleAccess from './RoleAccess';
 import LocationBoard from './LocationBoard';
 import CleanerMap from './CleanerMap';
+import RegularPanel from './RegularPanel';
+import {expandForCalendar, isRegular, nextVisit, regularLine, addDays as addDay} from '../lib/regular.mjs';
 import {useToast} from './Toaster';
 import {useTracking} from './TrackingProvider';
 import OperationsPage from './OperationsPage';
@@ -307,10 +309,11 @@ export default function LiveWorkspace() {
                 const flow = ['Unassigned', 'Assigned', 'In progress', 'Awaiting review', 'Completed'];
                 const at = flow.indexOf(job.status), off = ['Cancelled', 'Re-clean requested'].includes(job.status), done = job.status === 'Completed';
                 const m = finance(job), money = has(user, 'finance.view') && m.quote > 0;
-                const canStart = has(user, 'jobs.work') && ['Unassigned', 'Assigned', 'Re-clean requested'].includes(job.status);
-                const canSubmit = has(user, 'jobs.work') && job.status === 'In progress';
-                const canApprove = canReview && job.status === 'Awaiting review';
-                const next = canStart ? 'Start the job when the cleaner arrives.' : canSubmit ? 'Finish the checklist and photos, then submit for review.' : canApprove ? 'Check the photos and checklist, then approve.' : done ? 'This job is complete.' : job.status === 'Cancelled' ? 'This job was cancelled.' : 'Waiting on the next update.';
+                const regular = isRegular(job), nextOn = regular && job.regular.status !== 'Ended' && nextVisit(job, today());
+                const canStart = !regular && has(user, 'jobs.work') && ['Unassigned', 'Assigned', 'Re-clean requested'].includes(job.status);
+                const canSubmit = !regular && has(user, 'jobs.work') && job.status === 'In progress';
+                const canApprove = !regular && canReview && job.status === 'Awaiting review';
+                const next = regular ? (job.regular.status === 'Ended' ? 'Regular cleaning has ended.' : 'Mark each visit Done or Missed in Regular cleaning, and record each week’s payment.') : canStart ? 'Start the job when the cleaner arrives.' : canSubmit ? 'Finish the checklist and photos, then submit for review.' : canApprove ? 'Check the photos and checklist, then approve.' : done ? 'This job is complete.' : job.status === 'Cancelled' ? 'This job was cancelled.' : 'Waiting on the next update.';
                 const when = [job.date && new Intl.DateTimeFormat('en-GB', {weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC'}).format(new Date(job.date + 'T12:00:00Z')), job.time && (job.end ? `${job.time}–${job.end}` : job.time)].filter(Boolean).join(' · ') || 'Date to confirm';
                 return <>
                   <section className="panel job-hero">
@@ -318,7 +321,8 @@ export default function LiveWorkspace() {
                       <div><span className="eyebrow">{job.service || 'Job'}</span><h1>{job.title}</h1><p>{[job.customer, job.postcode].filter(Boolean).join(' · ')}</p></div>
                       <div className="job-hero-badges"><Badge>{job.status}</Badge>{job.paymentStatus && has(user, 'finance.view') && <Badge>{job.paymentStatus}</Badge>}</div>
                     </div>
-                    {!off ? <ol className="job-steps" aria-label="Job progress">{flow.map((f, k) => <li key={f} className={k < at ? 'done' : k === at ? 'current' : ''}><span>{k < at ? <Icon name="Check" size={14} /> : k + 1}</span>{f}</li>)}</ol>
+                    {regular ? <p className="notice reg-hero"><Icon name="Repeat" size={16} /><span><b>Regular cleaning</b> · {regularLine(job.regular)}{nextOn ? ` · next visit ${new Intl.DateTimeFormat('en-GB', {weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC'}).format(new Date(nextOn + 'T12:00:00Z'))}` : job.regular.status === 'Ended' ? ' · ended' : ''}</span></p>
+                    : !off ? <ol className="job-steps" aria-label="Job progress">{flow.map((f, k) => <li key={f} className={k < at ? 'done' : k === at ? 'current' : ''}><span>{k < at ? <Icon name="Check" size={14} /> : k + 1}</span>{f}</li>)}</ol>
                       : <p className="notice warning">{job.status === 'Cancelled' ? 'This job is cancelled.' : 'The customer asked for a re-clean. Start the job again when the cleaner goes back.'}</p>}
                     <dl className="job-keyfacts">
                       <div><dt><Icon name="CalendarDays" size={16} />When</dt><dd>{when}</dd></div>
@@ -353,6 +357,7 @@ export default function LiveWorkspace() {
               })()}
               <div className="detail-grid">
                 <div className="detail-col">
+                  <RegularPanel key={'reg' + job.version} job={job} user={user} busy={busy} run={run} />
                   <section className="panel padded">
                     <div className="section-title"><span className="section-icon"><Icon name="NotebookPen" size={18} /></span><div><h2>Instructions</h2><p>What the cleaner needs to know before arriving.</p></div></div>
                     <div className="job-notes"><p>{job.notes || 'No additional instructions.'}</p></div>
@@ -405,7 +410,7 @@ export default function LiveWorkspace() {
               <PageHeading eyebrow="Team calendar" title="Schedule" copy="Your jobs by day, week or month. Select a job to open it.">
                 {has(user, 'jobs.create') && button('Schedule a job', newJob, false, 'Plus')}
               </PageHeading>
-              <Schedule jobs={state.jobs} date={date} setDate={setDate} today={today()} onOpen={openJob} assignee={j => assigneeName(j) === 'Unassigned' ? '' : assigneeName(j)} onCreate={has(user, 'jobs.create') ? newJob : null} />
+              <Schedule jobs={expandForCalendar(state.jobs, addDay(date, -45), addDay(date, 45), today())} date={date} setDate={setDate} today={today()} onOpen={openJob} assignee={j => assigneeName(j) === 'Unassigned' ? '' : assigneeName(j)} onCreate={has(user, 'jobs.create') ? newJob : null} />
             </>}
 
             {['customers', 'properties'].includes(page) && <>

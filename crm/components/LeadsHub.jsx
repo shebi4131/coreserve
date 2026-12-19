@@ -14,8 +14,11 @@ import {useToast} from './Toaster';
 import Pagination, {usePagination} from './Pagination';
 import SortSelect, {useSort} from './SortSelect';
 import {sortRows} from '../lib/sorting.mjs';
+import {isRegular, visitList, weekOf, addDays as addDay} from '../lib/regular.mjs';
+/** This week on a regular job, e.g. "Regular · this week 1 of 2 done". */
+const regularWeek = r => { const t = ukToday(), w = weekOf(t), v = visitList(r, w, addDay(w, 6), t), done = v.filter(x => x.status === 'Done').length, plan = v.filter(x => x.status !== 'Skipped').length; return r.regular.status === 'Ended' ? 'Regular · ended' : `Regular · this week ${done} of ${plan} done`; };
 
-const stageTone = {'New': 'new', 'Contacted': 'contacted', 'Quote Sent': 'quote', 'Follow-up': 'follow', 'Booked': 'booked', 'Lost': 'lost', 'Not Interested': 'lost', 'Completed': 'booked'};
+const stageTone = {'New': 'new', 'Contacted': 'contacted', 'Quote Sent': 'quote', 'Follow-up': 'follow', 'Booked': 'booked', 'Lost': 'lost', 'Not Interested': 'lost', 'Completed': 'booked', 'Regular': 'booked'};
 const pageCopy = {
   leads: ['LEADS & SALES', 'Leads overview', 'Where your enquiries come from, how many turn into work and what needs doing today.'],
   pipeline: ['LEADS & SALES', 'Pipeline', 'Each lead moves through these stages. Drag a card, or use Move to, when the conversation moves on.'],
@@ -36,8 +39,9 @@ function RangeSelect({range, setRange, custom = false}) {
   return <label className="op-filter lead-range"><CalendarClock size={16} /><select aria-label="Date range" value={range} onChange={e => setRange(e.target.value)}>{ranges.map(([v, l]) => <option key={v} value={v}>{l}</option>)}{custom && <option value="custom">Custom dates…</option>}</select></label>;
 }
 /** Pipeline columns: the lead stages, then Completed for jobs that are finished. */
-const boardStages = [...pipelineStages.slice(0, pipelineStages.indexOf('Booked') + 1), 'Completed', ...pipelineStages.slice(pipelineStages.indexOf('Booked') + 1)];
-const boardStage = r => r.collection === 'jobs' && r.status === 'Completed' ? 'Completed' : leadStatus(r);
+const boardStages = [...pipelineStages.slice(0, pipelineStages.indexOf('Booked') + 1), 'Regular', 'Completed', ...pipelineStages.slice(pipelineStages.indexOf('Booked') + 1)];
+// Regular jobs sit in Regular while visits continue and move to Completed when regular cleaning ends.
+const boardStage = r => r.collection === 'jobs' && isRegular(r) ? (r.regular.status === 'Ended' ? 'Completed' : 'Regular') : r.collection === 'jobs' && r.status === 'Completed' ? 'Completed' : leadStatus(r);
 
 function Kpis({items}) {
   return <div className="dashboard-kpis" style={{'--cols': items.length}}>
@@ -235,7 +239,7 @@ export default function LeadsHub({page, state, user, refresh}) {
           const cards = rows.filter(r => boardStage(r) === stage).sort((a, b) => leadDate(b).localeCompare(leadDate(a)));
           const value = cards.reduce((a, r) => a + finance(r).quote, 0);
           return <section className={`pipeline-col col-${stageTone[stage]}${over === stage ? ' drop-over' : ''}`} key={stage} aria-label={stage}
-            onDragOver={e => { if (dragId && stage !== 'Completed') { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; if (over !== stage) setOver(stage); } }}
+            onDragOver={e => { if (dragId && !['Completed', 'Regular'].includes(stage)) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; if (over !== stage) setOver(stage); } }}
             onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOver(o => o === stage ? '' : o); }}
             onDrop={drop(stage)}>
             <header><StageTag status={stage} /><strong>{cards.length}</strong>{seeQuotes && value > 0 && <small>{gbp(value)}</small>}</header>
@@ -247,7 +251,8 @@ export default function LeadsHub({page, state, user, refresh}) {
                 <small>{r.service || 'Service to confirm'}</small>
                 <small>{[r.area, r.postcode].filter(Boolean).join(' ') || 'Area to confirm'} · {shortDate(leadDate(r)) || 'No date'}</small>
                 <div className="pipeline-meta">{seeQuotes && finance(r).quote > 0 && <b>{gbp(finance(r).quote)}</b>}{r.followupDate && r.collection !== 'jobs' && <span className={r.followupDate <= today ? 'op-tag overdue' : 'op-tag'}>{shortDate(r.followupDate)}</span>}<span className="muted">{r.source || 'Other'}</span></div>
-                {r.collection === 'jobs' ? <small className="pipeline-job"><BriefcaseBusiness size={13} />Job · {r.status}</small>
+                {r.collection === 'jobs' && isRegular(r) ? <small className="pipeline-job"><BriefcaseBusiness size={13} />{regularWeek(r)}</small>
+                  : r.collection === 'jobs' ? <small className="pipeline-job"><BriefcaseBusiness size={13} />Job · {r.status}</small>
                   : leadStatus(r) === 'Booked' && canBook ? <button className="chip-button" disabled={busy} onClick={() => setDialog({type: 'book', lead: r})}>Create job</button> : null}
                 {(stage === 'Lost' || stage === 'Not Interested') && r.lostReason && <small className="muted">{r.lostReason}</small>}
                 {canMove(r) && <select aria-label={`Move ${r.name} to another stage`} value="" disabled={busy} onChange={e => move(r, e.target.value)}>
@@ -256,7 +261,7 @@ export default function LeadsHub({page, state, user, refresh}) {
                 </select>}
               </article>)}
               {cards.length > 40 && <Link className="text-link" href="/all-leads">+{cards.length - 40} more in All leads</Link>}
-              {!cards.length && <p className="pipeline-empty">{dragId && stage !== 'Completed' ? 'Drop here' : stage === 'Completed' ? 'Completed jobs show here' : 'No leads'}</p>}
+              {!cards.length && <p className="pipeline-empty">{dragId && !['Completed', 'Regular'].includes(stage) ? 'Drop here' : stage === 'Completed' ? 'Completed jobs show here' : stage === 'Regular' ? 'Regular cleaning customers show here' : 'No leads'}</p>}
             </div>
           </section>;
         })}
