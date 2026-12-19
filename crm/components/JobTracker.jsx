@@ -6,7 +6,7 @@ import {
   ExternalLink, ImageOff, LayoutList, MapPin, Phone, Play, RefreshCw, RotateCcw, Search, Send, ShieldCheck, UserCheck, X,
 } from 'lucide-react';
 import {API_ORIGIN} from '../lib/api';
-import {checks} from '../lib/demo';
+import {checkItems} from '../lib/operations.mjs';
 import {has} from '../lib/permissions.mjs';
 import {finance, gbp} from '../lib/operations.mjs';
 import Pagination, {usePagination} from './Pagination';
@@ -45,7 +45,7 @@ function processFor(job, ctx) {
   const before = photos.filter(p => p.stage === 'Before'), after = photos.filter(p => p.stage === 'After');
   const visits = state.locations.filter(l => l.jobId === job.id).sort((a, b) => String(a.created).localeCompare(String(b.created)));
   const checkIn = visits.find(v => v.action === 'Check in'), checkOut = [...visits].reverse().find(v => v.action === 'Check out');
-  const ticked = (job.checklist || []).filter(Boolean).length;
+  const checks = checkItems(job), ticked = checks.filter((_, i) => job.checklist?.[i]).length;
   const status = job.status || 'Unassigned';
   const started = ['In progress', 'Awaiting review', 'Completed', 'Re-clean requested'].includes(status);
   const submitted = ['Awaiting review', 'Completed'].includes(status);
@@ -60,7 +60,7 @@ function processFor(job, ctx) {
       detail: checkIn ? `${actorName(checkIn.actor)} · ${fmtTime(checkIn.created)}${checkOut ? ' · checked out ' + fmtTime(checkOut.created) : ''}` : started ? (canSeeLocations ? 'Started without a recorded check-in' : 'Job started') : 'Not on site yet'},
     {key: 'before', label: 'Before photos', icon: Camera, done: before.length > 0 || (!canSeePhotos && started),
       detail: !canSeePhotos ? 'Photos are private to your role' : before.length ? `${before.length} photo${before.length > 1 ? 's' : ''} · ${fmtTime(before[0].created)}` : 'No before photos yet'},
-    {key: 'checklist', label: 'Cleaning checklist', icon: ClipboardCheck, done: ticked === checks.length || submitted, detail: `${ticked} of ${checks.length} tasks done`, partial: ticked > 0 && ticked < checks.length},
+    {key: 'checklist', label: 'Cleaning checklist', icon: ClipboardCheck, done: (checks.length > 0 && ticked === checks.length) || submitted, detail: `${ticked} of ${checks.length} tasks done`, partial: ticked > 0 && ticked < checks.length},
     {key: 'after', label: 'After photos', icon: Camera, done: after.length > 0 || (!canSeePhotos && submitted),
       detail: !canSeePhotos ? 'Photos are private to your role' : after.length ? `${after.length} photo${after.length > 1 ? 's' : ''} · ${fmtTime(after[after.length - 1].created)}` : 'No after photos yet'},
     {key: 'review', label: 'Submitted for review', icon: Send, done: submitted, detail: submitted ? `Reviewer: ${supervisor?.name || 'any supervisor'}` : 'Not submitted yet'},
@@ -176,9 +176,9 @@ function JobDetail({job, p, state, user, busy, onPatch}) {
           </ol>
         </section>
         <section>
-          <h3>Checklist <span className="muted-count">{p.ticked}/{checks.length}</span></h3>
+          <h3>Checklist <span className="muted-count">{p.ticked}/{checkItems(job).length}</span></h3>
           <ul className="check-readout">
-            {checks.map((c, i) => <li key={c} className={job.checklist?.[i] ? 'ticked' : ''}>{job.checklist?.[i] ? <CheckCircle2 size={16} /> : <span className="check-empty" />}{c}</li>)}
+            {checkItems(job).map((c, i) => <li key={i + c} className={job.checklist?.[i] ? 'ticked' : ''}>{job.checklist?.[i] ? <CheckCircle2 size={16} /> : <span className="check-empty" />}{c}</li>)}
           </ul>
           {!!p.issues.length && <>
             <h3 className="spaced">Issues</h3>

@@ -10,6 +10,7 @@ import RoleAccess from './RoleAccess';
 import LocationBoard from './LocationBoard';
 import CleanerMap from './CleanerMap';
 import RegularPanel from './RegularPanel';
+import JobChecklist from './JobChecklist';
 import {expandForCalendar, isRegular, nextVisit, regularLine, addDays as addDay} from '../lib/regular.mjs';
 import {useToast} from './Toaster';
 import {useTracking} from './TrackingProvider';
@@ -189,7 +190,7 @@ export default function LiveWorkspace() {
   const bookedLeads = (state.enquiries || []).filter(r => r.leadStatus === 'Booked');
   function newJob() { if (has(user, 'enquiries.view') && has(user, 'bookings.manage')) setJobFlow({step: 'pick'}); else showRecord('jobs'); }
   const flowPerform = async (action, success) => { const ok = await run(action); if (ok && success) notify(success); return ok; };
-  async function patchJob(changes) { await run(() => api(`/records/jobs/${job.id}`, {method: 'PATCH', body: {...job, ...changes}}), 'Job updated.'); }
+  async function patchJob(changes) { return run(() => api(`/records/jobs/${job.id}`, {method: 'PATCH', body: {...job, ...changes}}), 'Job updated.'); }
   const assigneeName = j => state.cleaners.find(c => c.id === j.cleanerProfileId)?.name || state.team.find(t => t.id === j.cleaner)?.name || 'Unassigned';
   const jobsTable = (jobs, props = {}) => <JobsTable jobs={jobs} state={state} user={user} busy={busy} onOpen={openJob} onEdit={j => showRecord('jobs', j)} onDelete={j => setDrawer({kind: 'delete', record: j, collection: 'jobs'})} onRemove={j => setRemoving(j)} {...props} />;
 
@@ -362,13 +363,7 @@ export default function LiveWorkspace() {
                     <div className="section-title"><span className="section-icon"><Icon name="NotebookPen" size={18} /></span><div><h2>Instructions</h2><p>What the cleaner needs to know before arriving.</p></div></div>
                     <div className="job-notes"><p>{job.notes || 'No additional instructions.'}</p></div>
                   </section>
-                  <section className="panel padded">
-                    <div className="section-title"><span className="section-icon"><Icon name="ListChecks" size={18} /></span><div><h2>Job checklist</h2><p>Tick each part as it is finished.</p></div><span>{(job.checklist || []).filter(Boolean).length} of {checks.length} done</span></div>
-                    <div className="progress-track" role="progressbar" aria-label="Checklist progress" aria-valuemin={0} aria-valuemax={checks.length} aria-valuenow={(job.checklist || []).filter(Boolean).length}><span style={{width: `${(job.checklist || []).filter(Boolean).length / checks.length * 100}%`}} /></div>
-                    <div className="checklist">
-                      {checks.map((c, i) => <label key={c}><input type="checkbox" disabled={busy || locked || !has(user, 'jobs.work')} checked={!!job.checklist?.[i]} onChange={() => { const list = [...(job.checklist || Array(6).fill(false))]; list[i] = !list[i]; patchJob({checklist: list}); }} />{c}</label>)}
-                    </div>
-                  </section>
+                  <JobChecklist key={'chk' + job.version} job={job} user={user} busy={busy} locked={locked} patchJob={patchJob} />
                   <section className="panel padded">
                     <div className="section-title"><span className="section-icon"><Icon name="Camera" size={18} /></span><div><h2>Photo evidence</h2><p>Before and after photos for the customer and the review.</p></div></div>
                     {has(user, 'evidence.upload') && <PhotoUploader job={job} count={state.evidence.filter(e => e.jobId === job.id).length} disabled={locked} busy={busy} run={run} />}

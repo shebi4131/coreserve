@@ -24,3 +24,7 @@ export const paymentStatusFor=(quote,paid,current)=>current==='Refunded'?'Refund
 /** Custom dropdown values people added with "Other", for one list. */
 export const customOptions=(state,list)=>(state?.options||[]).filter(o=>o.list===list).map(o=>o.value);
 export const moneyInput=pence=>pence===undefined||pence===null?'':(pence/100).toFixed(2);
+
+/** Job checklist: the standard list unless the job has its own. Every check is optional. */
+export const defaultChecks=['Confirm access and property condition','Clean kitchen and agreed appliances','Clean bathrooms and mirrors','Reset bedrooms and change linen','Vacuum and mop agreed floors','Upload completion photographs'];
+export const checkItems=j=>Array.isArray(j?.checklistItems)?j.checklistItems:defaultChecks;

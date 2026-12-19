@@ -138,7 +138,7 @@ export async function syncCustomers(env,context){
 /** The lead stage to go back to when a booking is removed. */
 const backStage=r=>{const s=r.stageBeforeBooking;return s&&!['Booked','Lost','Not Interested'].includes(s)?s:r.quoteDoc||r.quoteSentAt?'Quote Sent':'Contacted';};
 // Job-only details dropped when a job goes back to being a booking.
-const jobOnly=['regular','visits','title','customer','notes','date','time','end','status','checklist','cleaner','supervisor','assignmentStatus','cleanerProfileId','completionDate','reviewCycleAt','declinedBy','declineNote'];
+const jobOnly=['regular','visits','title','customer','notes','date','time','end','status','checklist','checklistItems','cleaner','supervisor','assignmentStatus','cleanerProfileId','completionDate','reviewCycleAt','declinedBy','declineNote'];
 /**
  * Step back one stage. A job goes back to Bookings (its customer, quote and price are kept; date, cleaner and checklist go).
  * A booking goes back to the lead stage it had before it was booked. A lead can then be deleted for good.
