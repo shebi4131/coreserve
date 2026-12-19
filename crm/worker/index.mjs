@@ -30,7 +30,8 @@ const safeUser=u=>({id:u.id,name:u.name,email:u.email,role:u.role,roleId:u.roleI
 const isSuper=u=>!!u.owner||u.roleId==='superadmin';
 const lockedFor=(u,j)=>j?.status==='Completed'&&!isSuper(u);
 const canJob=(u,j)=>has(u,'jobs.view_all')||j.cleaner===u.id||j.supervisor===u.id;
-const parse=r=>r?{...JSON.parse(r.data),id:r.id,version:r.version}:null;
+// createdAt/updatedAt come from the row so every list can sort by when a record was added or changed.
+const parse=r=>r?{...JSON.parse(r.data),id:r.id,version:r.version,createdAt:r.created,updatedAt:r.updated}:null;
 const json=(data,status=200,headers={})=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...headers}});
 async function audit(env,u,action,r=''){await env.DB.prepare('INSERT INTO audit VALUES(?,?,?,?,?)').bind(id(),u.id,action,r,now()).run();}
 async function all(env,kind){return (await env.DB.prepare('SELECT * FROM records WHERE kind=? ORDER BY updated DESC').bind(kind).all()).results.map(parse);}
@@ -75,7 +76,16 @@ export default {async fetch(req,env,ctx){
   if(path==='/api/reset'&&method==='POST'){const b=await body(req),r=await env.DB.prepare('SELECT * FROM reset_tokens WHERE token=? AND expires>?').bind(await digest(text(b.token,100)),Date.now()).first();if(!r)fail('Reset link has expired or is invalid.');await env.DB.batch([env.DB.prepare('UPDATE users SET password=? WHERE id=?').bind(await hash(password(b.password)),r.user_id),env.DB.prepare('DELETE FROM reset_tokens WHERE user_id=?').bind(r.user_id),env.DB.prepare('DELETE FROM sessions WHERE user_id=?').bind(r.user_id),env.DB.prepare('UPDATE tracking_sessions SET stopped=? WHERE user_id=? AND stopped IS NULL').bind(now(),r.user_id)]);return json({message:'Password changed. Sign in with your new password.'},200,cors);}
   const u=await sessionUser(req,env);if(path==='/api/me'&&method==='GET')return json({user:u?safeUser(u):null},200,cors);if(!u)fail('Please sign in.',401);
   if(path==='/api/logout'&&method==='POST'){const raw=req.headers.get('Cookie')?.match(/crm_session=([^;]+)/)?.[1];await env.DB.batch([env.DB.prepare('DELETE FROM sessions WHERE token=?').bind(await digest(raw||'')),env.DB.prepare('UPDATE tracking_sessions SET stopped=? WHERE user_id=? AND stopped IS NULL').bind(now(),u.id)]);return json({ok:true},200,{...cors,'Set-Cookie':cookie(req,'',0)});}
-  if(path==='/api/profile'&&method==='PATCH'){const b=await body(req),name=text(b.name,100);if(!name)fail('Name is required.');const profile=JSON.stringify({coverage:text(b.coverage,500),travel:text(b.travel,300),availability:text(b.availability,1000)});if(b.newPassword){if(!await verify(typeof b.currentPassword==='string'?b.currentPassword:'',u.password))fail('Current password is incorrect.');await env.DB.batch([env.DB.prepare('UPDATE users SET password=?,name=?,profile=? WHERE id=?').bind(await hash(password(b.newPassword)),name,profile,u.id),env.DB.prepare('DELETE FROM sessions WHERE user_id=?').bind(u.id),env.DB.prepare('UPDATE tracking_sessions SET stopped=? WHERE user_id=? AND stopped IS NULL').bind(now(),u.id)]);await audit(env,u,'Changed password');return json({reauth:true},200,{...cors,'Set-Cookie':cookie(req,'',0)});}await env.DB.prepare('UPDATE users SET name=?,profile=? WHERE id=?').bind(name,profile,u.id).run();return json({user:safeUser({...u,name,profile})},200,cors);}
+  // Profile: name and work details save straight away. A new email or password needs the current password and signs the person out everywhere.
+  // The owner's email is fixed (SUPERADMIN_EMAIL), because changing it would remove owner access.
+  if(path==='/api/profile'&&method==='PATCH'){const b=await body(req),name=text(b.name,100);if(!name)fail('Name is required.');const profile=JSON.stringify({coverage:text(b.coverage,500),travel:text(b.travel,300),availability:text(b.availability,1000)});
+   const newEmail=b.email&&text(b.email,254).toLowerCase()!==u.email?email(b.email):'';
+   if(newEmail||b.newPassword){if(!await verify(typeof b.currentPassword==='string'?b.currentPassword:'',u.password))fail('Current password is incorrect.');
+    if(newEmail){if(u.email===env.SUPERADMIN_EMAIL)fail('The owner account email cannot be changed here.');if(newEmail===env.SUPERADMIN_EMAIL||await env.DB.prepare('SELECT id FROM users WHERE email=? AND id<>?').bind(newEmail,u.id).first())fail('That email is already used by another account.',409);}
+    const pass=b.newPassword?await hash(password(b.newPassword)):u.password;
+    await env.DB.batch([env.DB.prepare('UPDATE users SET email=?,password=?,name=?,profile=? WHERE id=?').bind(newEmail||u.email,pass,name,profile,u.id),env.DB.prepare('DELETE FROM sessions WHERE user_id=?').bind(u.id),env.DB.prepare('UPDATE tracking_sessions SET stopped=? WHERE user_id=? AND stopped IS NULL').bind(now(),u.id)]);
+    await audit(env,u,[newEmail&&'Changed email',b.newPassword&&'Changed password'].filter(Boolean).join(' and '));return json({reauth:true},200,{...cors,'Set-Cookie':cookie(req,'',0)});}
+   await env.DB.prepare('UPDATE users SET name=?,profile=? WHERE id=?').bind(name,profile,u.id).run();return json({user:safeUser({...u,name,profile})},200,cors);}
   if(path==='/api/state'&&method==='GET'){
    const jobs=has(u,'jobs.view')?(await all(env,'jobs')).filter(j=>canJob(u,j)).map(j=>redact(u,j,'jobs')):[];
    const ids=new Set(jobs.map(j=>j.id));

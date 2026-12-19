@@ -18,6 +18,8 @@ import AuthScreen from './AuthScreen';
 import JobTracker from './JobTracker';
 import {ContractorRequestForm, ContractorRequests, SubcontractorJobs} from './PartnerPortal';
 import Pagination, {usePagination} from './Pagination';
+import SortSelect, {useSort} from './SortSelect';
+import {sortRows} from '../lib/sorting.mjs';
 import {MultiSelect, SelectEnhancer} from './SmartSelect';
 import {PhotoGallery, PhotoUploader} from './PhotoGallery';
 import Schedule from './Schedule';
@@ -102,6 +104,7 @@ export default function LiveWorkspace() {
   const segments = pathname.split('/').filter(Boolean), page = slugPage[segments[0]] || segments[0] || 'home';
   const [user, setUser] = useState(null), [state, setState] = useState(empty), [ready, setReady] = useState(false), [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(''), [error, setError] = useState(''), [drawer, setDrawer] = useState(null);
+  const [jobSort, setJobSort] = useSort('jobs'), [recordSort, setRecordSort] = useSort('customers');
   const [query, setQuery] = useState(''), [filter, setFilter] = useState('All jobs'), [menu, setMenu] = useState(false), [collapsed, setCollapsed] = useState(false), [userMenu, setUserMenu] = useState(false);
   const userMenuRef = useRef(null), firstPath = useRef(true);
   const [jobId, setJobId] = useState(''), [date, setDate] = useState(today()), [resetToken, setResetToken] = useState('');
@@ -203,7 +206,8 @@ export default function LiveWorkspace() {
 
   const navItem = key => nav.find(n => n[0] === key);
   const pageLabel = page === 'jobs' && segments.length > 1 ? 'Job detail' : page === 'notifications' ? 'Notifications' : page === 'tour' ? 'Workspace guide' : navItem(page)?.[1] || page;
-  const jobsList = state.jobs.filter(j => (filter === 'All jobs' || j.status === filter) && `${j.title} ${j.address} ${j.customer}`.toLowerCase().includes(query.toLowerCase()));
+  const jobSorts = {soonest: ['Job date (soonest)', j => j.date, 'asc'], latest: ['Job date (latest)', j => j.date, 'desc']};
+  const jobsList = sortRows(state.jobs.filter(j => (filter === 'All jobs' || j.status === filter) && `${j.title} ${j.address} ${j.customer}`.toLowerCase().includes(query.toLowerCase())), jobSort, jobSorts);
   const week = Array.from({length: 7}, (_, i) => addDays(weekStart(date), i));
 
   return <div className={`workspace${collapsed ? ' collapsed' : ''}`}>
@@ -289,8 +293,9 @@ export default function LiveWorkspace() {
               <section className="panel">
                 <div className="panel-toolbar">
                   <label className="search"><Icon name="Search" size={17} /><input type="search" aria-label="Search jobs" placeholder="Search jobs, customers or addresses" value={query} onChange={e => setQuery(e.target.value)} /></label>
+                  <SortSelect value={jobSort} onChange={setJobSort} extra={jobSorts} />
                 </div>
-                {jobsTable(jobsList, {resetKey: filter + '|' + query})}
+                {jobsTable(jobsList, {resetKey: filter + '|' + query + '|' + jobSort})}
               </section>
             </>}
 
@@ -382,8 +387,9 @@ export default function LiveWorkspace() {
                 {page === 'customers' && has(user, 'customers.create') && button('Add missing from leads', () => run(async () => { const r = await api('/customers/sync', {method: 'POST'}); notify(r.added ? `${r.added} customer${r.added === 1 ? '' : 's'} added from leads.` : 'Every lead is already a customer.'); }), true, 'UserRoundPlus')}
                 {has(user, page + '.create') && button('Add ' + (page === 'customers' ? 'customer' : 'property'), () => showRecord(page), false, 'Plus')}
               </PageHeading>
+              {state[page].length > 1 && <div className="op-toolbar"><SortSelect value={recordSort} onChange={setRecordSort} /></div>}
               {state[page].length
-                ? <PagedGrid items={state[page]} label={page} render={r => <article className="panel padded record-card" key={r.id}>
+                ? <PagedGrid items={sortRows(state[page], recordSort)} label={page} render={r => <article className="panel padded record-card" key={r.id}>
                     <div className="record-top"><span className="record-icon"><Icon name={page === 'properties' ? 'Building2' : 'ContactRound'} /></span>{page === 'enquiries' && <Badge>{r.stage}</Badge>}</div>
                     <h2>{r.name}</h2>
                     <p>{r.address || r.email || 'No address recorded'}</p>
@@ -448,7 +454,9 @@ export default function LiveWorkspace() {
                     <div className="section-title"><span className="section-icon"><Icon name="UserRound" size={18} /></span><div><h2>Personal details</h2><p>How you appear to the rest of the team.</p></div></div>
                     <Field name="name" label="Full name" value={user.name} required autoComplete="name" />
                     <div className="form-row">
-                      <label className="field"><span>Email</span><input value={user.email} readOnly /></label>
+                      {user.owner
+                        ? <label className="field"><span>Email</span><input value={user.email} readOnly /><small className="field-hint">The owner sign-in email is fixed.</small></label>
+                        : <label className="field"><span>Email<i aria-hidden="true"> *</i></span><input name="email" type="email" defaultValue={user.email} required autoComplete="email" /><small className="field-hint">Changing it needs your current password below.</small></label>}
                       <label className="field"><span>Role</span><input value={user.role} readOnly /></label>
                     </div>
                     {isCleaner(user) ? <>
@@ -460,7 +468,7 @@ export default function LiveWorkspace() {
                     </> : <>{['coverage', 'travel', 'availability'].map(k => <input key={k} type="hidden" name={k} value={user.profile?.[k] || ''} />)}</>}
                   </section>
                   <section className="panel padded">
-                    <div className="section-title"><span className="section-icon"><Icon name="ShieldCheck" size={18} /></span><div><h2>Security</h2><p>Leave blank to keep your current password. Changing it signs you out everywhere.</p></div></div>
+                    <div className="section-title"><span className="section-icon"><Icon name="ShieldCheck" size={18} /></span><div><h2>Security</h2><p>Enter your current password to change your email or password. Either change signs you out everywhere, so sign in again with the new details.</p></div></div>
                     <Field name="currentPassword" label="Current password" type="password" autoComplete="current-password" />
                     <Field name="newPassword" label="New password (10+ characters)" type="password" autoComplete="new-password" />
                     <h3 className="spaced">Your recent activity</h3>

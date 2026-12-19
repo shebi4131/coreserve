@@ -12,6 +12,8 @@ import {DocumentBuilder, DocumentPreview} from './Documents';
 import {docTotals} from '../lib/documents.mjs';
 import {useToast} from './Toaster';
 import Pagination, {usePagination} from './Pagination';
+import SortSelect, {useSort} from './SortSelect';
+import {sortRows} from '../lib/sorting.mjs';
 
 const stageTone = {'New': 'new', 'Contacted': 'contacted', 'Quote Sent': 'quote', 'Follow-up': 'follow', 'Booked': 'booked', 'Lost': 'lost', 'Not Interested': 'lost', 'Completed': 'booked'};
 const pageCopy = {
@@ -186,8 +188,11 @@ export default function LeadsHub({page, state, user, refresh}) {
   const heading = <div className="page-heading"><div><span className="eyebrow">{eyebrow}</span><h1>{title}</h1><p>{copy}</p></div>
     <div className="page-actions">{['leads', 'pipeline', 'quotes', 'bookings', 'lead-reports', 'invoices'].includes(page) && <RangeSelect range={range} setRange={setRange} custom={page === 'pipeline'} />}
       {page === 'pipeline' && range === 'custom' && <div className="date-span"><label><span>From</span><input type="date" value={from} max={to || undefined} onChange={e => setFrom(e.target.value)} /></label><label><span>To</span><input type="date" value={to} min={from || undefined} onChange={e => setTo(e.target.value)} /></label></div>}{extra}{page === 'leads' && has(user, 'jobs.view') && <Link className="button" href="/schedule/?view=month"><CalendarDays size={17} />See schedule</Link>}</div></div>;
+  // Quotes, bookings and invoices share one Sort menu; each page remembers its own choice.
+  const docSorts = {quotes: {doc: ['Quote date (newest)', quoteDate, 'desc']}, bookings: {soonest: ['Booking date (soonest)', bookingDate, 'asc'], latest: ['Booking date (latest)', bookingDate, 'desc']}, invoices: {doc: ['Invoice date (newest)', r => r.invoiceDoc?.issuedAt, 'desc'], number: ['Invoice number', r => r.invoiceDoc?.number, 'desc']}}[page];
+  const [sort, setSort] = useSort(page);
   const toolbar = <div className="op-toolbar"><label className="op-search"><Search size={18} /><input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search name, phone, postcode or service…" aria-label="Search leads" /></label>
-    <label className="op-filter"><Inbox size={16} /><select aria-label="Lead source" value={source} onChange={e => setSource(e.target.value)}>{['All', ...sources].map(s => <option key={s} value={s}>{s === 'All' ? 'All sources' : s}</option>)}</select></label></div>;
+    <label className="op-filter"><Inbox size={16} /><select aria-label="Lead source" value={source} onChange={e => setSource(e.target.value)}>{['All', ...sources].map(s => <option key={s} value={s}>{s === 'All' ? 'All sources' : s}</option>)}</select></label>{docSorts && <SortSelect value={sort} onChange={setSort} extra={docSorts} />}</div>;
 
   /* ---------- Overview ---------- */
   if (page === 'leads') {
@@ -266,7 +271,7 @@ export default function LeadsHub({page, state, user, refresh}) {
     const groups = {all: quoted, waiting: quoted.filter(r => openStages.includes(leadStatus(r))), won: quoted.filter(isBooked), lost: quoted.filter(isLost)};
     const value = list => list.reduce((a, r) => a + finance(r).quote, 0);
     const decided = groups.won.length + groups.lost.length, view = groups[tab] ? tab : 'all';
-    const rows = groups[view].filter(matches).sort((a, b) => quoteDate(b).localeCompare(quoteDate(a)));
+    const rows = sortRows(groups[view].filter(matches), sort, docSorts);
     const pager = usePaginationSafe(rows, view + source + query + range);
     const reasons = breakdown(groups.lost, r => r.lostReason || '', 'Reason not recorded');
     const reasonMax = Math.max(1, ...reasons.map(r => r.total));
@@ -344,7 +349,7 @@ export default function LeadsHub({page, state, user, refresh}) {
     const booked = withinRange(leads.filter(isBooked), range, bookingDate);
     const groups = {all: booked, todo: booked.filter(r => r.collection !== 'jobs'), jobs: booked.filter(r => r.collection === 'jobs')};
     const view = groups[tab] ? tab : 'all';
-    const rows = groups[view].filter(matches).sort((a, b) => bookingDate(b).localeCompare(bookingDate(a)));
+    const rows = sortRows(groups[view].filter(matches), sort, docSorts);
     const pager = usePaginationSafe(rows, view + range + source + query);
     const assignee = r => state.cleaners.find(c => c.id === r.cleanerProfileId)?.name || state.team.find(t => t.id === r.cleaner)?.name;
     return <>{heading}
@@ -381,7 +386,7 @@ export default function LeadsHub({page, state, user, refresh}) {
     const live = all.filter(r => !['Draft', 'Cancelled'].includes(status(r)));
     const groups = {all, unpaid: all.filter(r => ['Sent', 'Part paid', 'Overdue'].includes(status(r))), overdue: all.filter(r => status(r) === 'Overdue'), paid: all.filter(r => status(r) === 'Paid'), draft: all.filter(r => status(r) === 'Draft')};
     const view = groups[tab] ? tab : 'all';
-    const rows = groups[view].filter(matches).sort((a, b) => String(b.invoiceDoc.number).localeCompare(String(a.invoiceDoc.number)));
+    const rows = sortRows(groups[view].filter(matches), sort, docSorts);
     const pager = usePaginationSafe(rows, view + range + source + query);
     const tone = {Paid: 'booked', Overdue: 'lost', 'Part paid': 'follow', Sent: 'quote', Draft: 'new', Cancelled: 'lost'};
     return <>{heading}
