@@ -7,7 +7,7 @@ import {Check, ChevronDown, Copy, Send, FileText, Image as ImageIcon, Mail, Mess
 import {api} from '../lib/api';
 import {has} from '../lib/permissions.mjs';
 import {ukToday} from '../lib/operations.mjs';
-import {bankDetails, billingLabels, billingOptions, company, datedNumber, docText, docTotals, invoiceStatuses, lines, longDate, money, paymentLine, paymentTerms, priceColumns, quoteStatuses, weekdayDate} from '../lib/documents.mjs';
+import {bankDetails, billingLabels, billingOptions, company, datedNumber, docText, docTotals, invoiceStatuses, lines, longDate, money, paymentLine, paymentTerms, priceColumns, quoteStatuses, visitLine, visitPatterns, weekDays, weekdayDate} from '../lib/documents.mjs';
 import {useToast} from './Toaster';
 
 const LOGO = '/brand/coreserve-logo-doc.png';
@@ -110,6 +110,7 @@ export function docHtml(kind, doc, {logo = LOGO, paidPence = 0} = {}) {
     row(isQuote ? 'Quote date' : 'Invoice date', longDate(doc.issuedAt) || '—'),
     isQuote && doc.validUntil && row('Valid until', longDate(doc.validUntil)),
     doc.serviceDate && row(isQuote ? 'Start date' : 'Service date', isQuote ? weekdayDate(doc.serviceDate) : longDate(doc.serviceDate)),
+    visitLine(doc) && row('Visits', visitLine(doc)),
     doc.billing && row('Billing', doc.billing),
     !isQuote && paymentLine(doc) && row('Payment', paymentLine(doc)),
     !isQuote && doc.fromQuote && row('Quote reference', doc.fromQuote),
@@ -312,6 +313,13 @@ export function DocumentBuilder({kind, record, state, user, perform, busy, onClo
         <section className="doc-card"><h3>Items</h3>
           <div className="doc-items">
             <div className="doc-priceby" role="radiogroup" aria-label="Price by">{[['item', 'Price per item'], ['hour', 'Price by the hour']].map(([v, l]) => <button key={v} type="button" role="radio" aria-checked={(f.priceBy || 'item') === v} className={(f.priceBy || 'item') === v ? 'on' : ''} onClick={() => set('priceBy', v)}>{l}</button>)}</div>
+            {f.priceBy === 'hour' && <div className="doc-visits">
+              <label><span>How often</span><select value={f.visitPattern || ''} onChange={e => set('visitPattern', e.target.value)}><option value="">Not set</option>{visitPatterns.map(p => <option key={p} value={p}>{p === 'Specific days' ? 'Specific days each week' : p}</option>)}</select></label>
+              <label><span>Hours each visit</span><input inputMode="decimal" value={f.visitHours ?? ''} onChange={e => set('visitHours', e.target.value.replace(/[^\d.]/g, ''))} placeholder="e.g. 3" /></label>
+              <label><span>Start time</span><input type="time" value={f.startTime || ''} onChange={e => set('startTime', e.target.value)} /></label>
+              {f.visitPattern !== 'Daily' && <div className="doc-days"><span>Days</span><div role="group" aria-label="Visit days">{weekDays.map(d => { const on = (f.visitDays || []).includes(d); return <button key={d} type="button" aria-pressed={on} className={on ? 'on' : ''} onClick={() => set('visitDays', on ? f.visitDays.filter(x => x !== d) : [...(f.visitDays || []), d])}>{d}</button>; })}</div></div>}
+              {visitLine(fromForm(f)) && <p className="doc-visits-sum">{visitLine(fromForm(f))}</p>}
+            </div>}
             <div className="doc-item head"><span>Item</span><span>{f.priceBy === 'hour' ? 'Hours' : 'Qty'}</span><span>{f.priceBy === 'hour' ? 'Rate' : 'Unit'}</span><span>Total</span><span /></div>
             {f.items.map(i => { const line = Math.round((Number(i.qty) || 0) * (Number(i.unit) || 0) * 100); return <div className="doc-item" key={i.id}>
               <span className="doc-item-name"><input value={i.name} onChange={e => setItem(i.id, 'name', e.target.value)} placeholder="Service or item" aria-label="Item" /><input className="sub" value={i.details} onChange={e => setItem(i.id, 'details', e.target.value)} placeholder="Details, e.g. add-ons: oven, fridge" aria-label="Item details" /></span>

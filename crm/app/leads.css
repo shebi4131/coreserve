@@ -619,5 +619,13 @@ td.cell-action .row-menu{display:inline-flex}
 .doc-priceby{display:inline-flex;gap:4px;padding:3px;margin-bottom:10px;background:var(--surface-2,#f1f4f8);border:1px solid var(--border);border-radius:10px}
 .doc-priceby button{border:0;background:none;padding:6px 12px;border-radius:7px;font:inherit;font-size:12.5px;font-weight:600;color:var(--text-2);cursor:pointer}
 .doc-priceby button.on{background:var(--surface);color:var(--blue-600);box-shadow:0 1px 3px rgba(4,31,57,.12)}
+.doc-visits{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0 0 14px;padding:14px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2,#f6f8fb)}
+.doc-visits label,.doc-days{display:flex;flex-direction:column;gap:6px;font-size:12.5px;font-weight:600;color:var(--text-2)}
+.doc-days{grid-column:1/-1}
+.doc-days>div{display:flex;flex-wrap:wrap;gap:6px}
+.doc-days button{min-width:48px;padding:7px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);font:inherit;font-size:13px;font-weight:600;color:var(--text-2);cursor:pointer}
+.doc-days button.on{background:var(--blue-600);border-color:var(--blue-600);color:#fff}
+.doc-visits-sum{grid-column:1/-1;margin:0;color:var(--blue-600);font-size:13px;font-weight:600}
+@media (max-width:640px){.doc-visits{grid-template-columns:1fr}}
 .doc-check{display:flex!important;flex-direction:row!important;align-items:center;gap:9px;font-size:13.5px;color:var(--text-2)}
 .doc-check input{width:17px;height:17px;margin:0}

@@ -19,6 +19,23 @@ const billingWords = {Weekly: ['per week', 'Weekly total'], Fortnightly: ['per f
 /** [subtotal note, total label] for a document's billing; one-off gives ['', 'Total']. */
 export const billingLabels = doc => billingWords[doc?.billing] || ['', 'Total'];
 /** Column headings for the item table: by item (Qty / Unit) or by the hour (Hours / Rate). */
+// Hourly work often repeats: how often, on which days, how long each visit and from what time.
+export const visitPatterns = ['Daily', 'Weekly', 'Fortnightly', 'Monthly', 'Specific days'];
+export const weekDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const dayNames = {Mon: 'Monday', Tue: 'Tuesday', Wed: 'Wednesday', Thu: 'Thursday', Fri: 'Friday', Sat: 'Saturday', Sun: 'Sunday'};
+const andList = l => l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1];
+export const clockTime = t => { const m = /^(\d{2}):(\d{2})$/.exec(t || ''); if (!m) return ''; const h = Number(m[1]); return `${(h % 12) || 12}:${m[2]} ${h < 12 ? 'AM' : 'PM'}`; };
+/** Plain-English parts of a visit schedule, e.g. {days: 'Monday and Thursday', hours: '3 hours each visit', start: 'Starting Monday 21 December, 11:30 AM'}. */
+export function visitParts(doc = {}) {
+  if (doc.priceBy !== 'hour') return {};
+  const days = weekDays.filter(d => (doc.visitDays || []).includes(d)).map(d => dayNames[d]), p = doc.visitPattern;
+  const when = p === 'Daily' ? 'Every day' : !days.length ? p || '' : p === 'Specific days' || !p ? andList(days) : `${p} on ${andList(days)}`;
+  const hrs = Number(doc.visitHours) || 0;
+  const startDay = doc.serviceDate ? new Intl.DateTimeFormat('en-GB', {weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC'}).format(new Date(doc.serviceDate + 'T12:00:00Z')).replace(',', '') : '';
+  const start = [startDay, clockTime(doc.startTime)].filter(Boolean).join(', ');
+  return {days: when, hours: hrs ? `${hrs} hour${hrs === 1 ? '' : 's'} each visit` : '', start: start ? 'Starting ' + start : ''};
+}
+export const visitLine = doc => { const v = visitParts(doc); return [v.days, v.hours, clockTime(doc.startTime) && 'from ' + clockTime(doc.startTime)].filter(Boolean).join(' · '); };
 export const priceColumns = doc => doc?.priceBy === 'hour' ? ['Hours', 'Rate (£)'] : ['Qty', 'Unit (£)'];
 export const weekdayDate = s => s ? new Intl.DateTimeFormat('en-GB', {weekday: 'long', timeZone: 'UTC'}).format(new Date(s + 'T12:00:00Z')) + ' ' + longDate(s) : '';
 export const bankText = bankDetails.map(([k, v]) => `${k}: ${v}`).join('\n');
@@ -84,6 +101,7 @@ export function docText(kind, doc) {
   if (doc.extras) out.push('', 'Optional extras: ' + doc.extras);
   if (isQuote && doc.validUntil) out.push('', `This quote is valid until ${longDate(doc.validUntil)}.`);
   if (doc.serviceDate) out.push('', `📅 ${isQuote ? 'Start date' : 'Service date'}: ${isQuote ? weekdayDate(doc.serviceDate) : longDate(doc.serviceDate)}`);
+  if (visitLine(doc)) out.push(`🗓️ Visits: ${visitLine(doc)}`);
   if (doc.billing) out.push(`🔁 Billing: ${doc.billing}`);
   if (!isQuote) { const due = paymentLine(doc); if (due) out.push('', `Payment: ${due}`); }
   out.push('', 'How to pay (bank transfer):', doc.payment || bankText);
@@ -114,7 +132,7 @@ export function cleanDoc(raw, kind) {
   return {
     number: str(raw.number, 60), title: str(raw.title, 200), status: statuses.includes(raw.status) ? raw.status : 'Draft',
     issuedAt: day(raw.issuedAt), serviceDate: day(raw.serviceDate), paymentTerm: paymentTerms.includes(raw.paymentTerm) ? raw.paymentTerm : '',
-    billing: billingOptions.some(([v]) => v && v === raw.billing) ? raw.billing : '', priceBy: raw.priceBy === 'hour' ? 'hour' : 'item', signature: raw.signature !== false, validUntil: day(raw.validUntil), dueDate: day(raw.dueDate),
+    billing: billingOptions.some(([v]) => v && v === raw.billing) ? raw.billing : '', priceBy: raw.priceBy === 'hour' ? 'hour' : 'item', visitPattern: visitPatterns.includes(raw.visitPattern) ? raw.visitPattern : '', visitDays: weekDays.filter(d => Array.isArray(raw.visitDays) && raw.visitDays.includes(d)), visitHours: Math.round(num(raw.visitHours, 0, 24) * 4) / 4 || null, startTime: /^\d{2}:\d{2}$/.test(String(raw.startTime || '')) ? raw.startTime : '', signature: raw.signature !== false, validUntil: day(raw.validUntil), dueDate: day(raw.dueDate),
     customer: {name: str(c.name, 200), phone: str(c.phone, 60), email: str(c.email, 254), address: str(c.address, 400)},
     items, adjustments, vat: {on: raw.vat?.on === true, rate: Math.round(num(raw.vat?.rate ?? 20, 0, 100) * 100) / 100},
     intro: str(raw.intro, 2000), included: str(raw.included, 4000), extras: str(raw.extras, 1000),

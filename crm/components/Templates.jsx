@@ -6,7 +6,7 @@ import {CalendarCheck, Check, ClipboardCopy, CopyPlus, FileText, Mail, MessageCi
 import {Dialog} from './LeadDialogs';
 import {api} from '../lib/api';
 import {has} from '../lib/permissions.mjs';
-import {company, docTotals, lines, money} from '../lib/documents.mjs';
+import {clockTime, company, docTotals, lines, money, visitParts} from '../lib/documents.mjs';
 import {rowsForOperations} from '../lib/operations.mjs';
 import {useToast} from './Toaster';
 import {EmailButton, whatsappLink} from './Documents';
@@ -103,6 +103,23 @@ See you tomorrow!`},
 
 ⚠️ Notes:
 {notes}`},
+  {key: 'job-sheet-regular', category: 'Team', name: 'Job sheet – regular cleaning', body: `📋 JOB SHEET – {CUSTOMER}
+
+📅 Date: {date}
+🕛 Time: {time}
+📍 Address: {address}
+📞 Customer: {phone}
+
+🏠 Property: {property}
+🛁 Bathrooms: {bathrooms}
+🍳 Kitchens: {kitchens}
+
+✅ Services Booked:
+{regularServices}
+
+💳 Payment: {billing}
+
+NOTE: {notes}`},
   {key: 'payment-request', category: 'Payment', name: 'Invoice / payment request', body: `Hi {customer},
 
 Thank you for choosing Coreserve Facilities Group. Your invoice {invoiceNumber} for {price} is attached.
@@ -122,8 +139,8 @@ We hope you're happy with your {service}. If you have a minute, a quick Google r
 If anything wasn't right, please tell us first and we'll put it right.`},
 ];
 
-const labels = {customer: 'Customer first name', CUSTOMER: 'Customer name (capitals)', staff: 'Your name', service: 'Service', property: 'Property', date: 'Date', time: 'Time', address: 'Address', phone: 'Customer phone', price: 'Price', offer: 'Offer line', opening: 'Opening line', included: "What's included", extras: 'Optional extras', dates: 'Dates offered', services: 'Services booked', breakdown: 'Price breakdown', bathrooms: 'Bathrooms', kitchens: 'Kitchens', carpets: 'Carpets', notIncluded: 'Not included', payment: 'Payment', notes: 'Notes for the team', invoiceNumber: 'Invoice number', due: 'Due date', paymentDetails: 'Payment details', reviewLink: 'Review link'};
-const multi = ['included', 'services', 'notes', 'address', 'breakdown', 'paymentDetails'];
+const labels = {regularServices: 'Services with visit days and hours', billing: 'Payment frequency, e.g. Weekly', customer: 'Customer first name', CUSTOMER: 'Customer name (capitals)', staff: 'Your name', service: 'Service', property: 'Property', date: 'Date', time: 'Time', address: 'Address', phone: 'Customer phone', price: 'Price', offer: 'Offer line', opening: 'Opening line', included: "What's included", extras: 'Optional extras', dates: 'Dates offered', services: 'Services booked', breakdown: 'Price breakdown', bathrooms: 'Bathrooms', kitchens: 'Kitchens', carpets: 'Carpets', notIncluded: 'Not included', payment: 'Payment', notes: 'Notes for the team', invoiceNumber: 'Invoice number', due: 'Due date', paymentDetails: 'Payment details', reviewLink: 'Review link'};
+const multi = ['included', 'regularServices', 'services', 'notes', 'address', 'breakdown', 'paymentDetails'];
 const fieldsOf = body => [...new Set([...body.matchAll(/\{(\w+)\}/g)].map(m => m[1]))];
 const dayDate = s => s ? new Intl.DateTimeFormat('en-GB', {weekday: 'long', day: '2-digit', month: '2-digit', year: '2-digit', timeZone: 'UTC'}).format(new Date(s + 'T12:00:00Z')).replace(',', '') : '';
 const niceTime = t => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return `${(h % 12) || 12}:${String(m).padStart(2, '0')}${h < 12 ? 'AM' : 'PM'}`; };
@@ -139,13 +156,18 @@ function autofill(r, state, user) {
     customer: String(r.name || r.customer || '').trim().split(/\s+/)[0] || '', CUSTOMER: String(r.name || r.customer || '').trim().split(/\s+/)[0]?.toUpperCase() || '',
     staff: String(user?.name || '').split(' ')[0], service: q?.title || String(r.service || '').split(',')[0].trim(),
     property: [r.bedrooms ? `${r.bedrooms}-bedroom` : '', (r.propertyType || '').toLowerCase()].filter(Boolean).join(' ') || 'property',
-    date: dayDate(r.date || r.preferredDate), time: niceTime(r.time), address: [r.address, r.postcode].filter(Boolean).join('\n'), phone: r.phone || '',
+    date: dayDate(r.date || r.preferredDate), time: niceTime(r.time) || clockTime(q?.startTime).replace(' ', ''), address: [r.address, r.postcode].filter(Boolean).join('\n'), phone: r.phone || '',
     price: total ? money(total) : '', offer: disc && t ? `🎁 ${disc.label || 'Special offer'}: ${disc.mode === 'percent' ? disc.value + '% off' : money(disc.value) + ' off'} – now just ${money(t.total)}!` : '',
     opening: '', included: lines(q?.included).map(l => '✅ ' + l).join('\n'), extras: q?.extras || '', dates: '',
     services: svc.map(s => '• ' + s).join('\n'), breakdown: '', bathrooms: r.bathrooms ? String(r.bathrooms) : '', kitchens: '1', carpets: '',
     notIncluded: 'oven interior and appliance interiors. If the customer asks, quote them as extras.', payment: 'IN FULL on completion. Collect on the day',
     notes: r.notes || r.details || '', cleaner: cleaner || '', invoiceNumber: inv?.number || '', due: inv?.dueDate ? dayDate(inv.dueDate) : '', paymentDetails: inv?.payment || '',
     reviewLink: 'https://maps.app.goo.gl/xuwAu8BiZMDzqVoL6',
+    // Regular work: each service with its visit days, hours and first visit, from an hourly quote or invoice.
+    regularServices: (() => { const v = visitParts(q || {}); const day = s => s ? new Intl.DateTimeFormat('en-GB', {weekday: 'long', timeZone: 'UTC'}).format(new Date(s + 'T12:00:00Z')) : ''; const first = [day(q?.serviceDate || r.date || r.preferredDate), clockTime(q?.startTime) || niceTime(r.time)].filter(Boolean).join(' ');
+      const hours = Number(q?.visitHours) ? `${q.visitHours} Hours Each Day` : '';
+      return svc.map(name => ['• ' + name, v.days, hours, first && 'Starting from ' + first].filter(Boolean).join('\n')).join('\n\n'); })(),
+    billing: q?.billing || '',
   };
 }
 /** Fill a template. A line that held only an empty field is dropped, so optional lines disappear cleanly. */
