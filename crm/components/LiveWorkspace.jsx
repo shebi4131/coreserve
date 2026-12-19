@@ -301,35 +301,82 @@ export default function LiveWorkspace() {
 
             {page === 'jobs' && segments.length > 1 && (job ? <>
               <Link className="back-link" href="/jobs"><Icon name="ArrowLeft" size={16} />All jobs</Link>
-              <PageHeading eyebrow={job.service} title={job.title} copy={[job.customer, job.address].filter(Boolean).join(' · ')}><Badge>{job.status}</Badge></PageHeading>
+              {(() => {
+                // Where the job is, and the one step that moves it on. Buttons that do not fit the status are hidden.
+                const flow = ['Unassigned', 'Assigned', 'In progress', 'Awaiting review', 'Completed'];
+                const at = flow.indexOf(job.status), off = ['Cancelled', 'Re-clean requested'].includes(job.status), done = job.status === 'Completed';
+                const m = finance(job), money = has(user, 'finance.view') && m.quote > 0;
+                const canStart = has(user, 'jobs.work') && ['Unassigned', 'Assigned', 'Re-clean requested'].includes(job.status);
+                const canSubmit = has(user, 'jobs.work') && job.status === 'In progress';
+                const canApprove = canReview && job.status === 'Awaiting review';
+                const next = canStart ? 'Start the job when the cleaner arrives.' : canSubmit ? 'Finish the checklist and photos, then submit for review.' : canApprove ? 'Check the photos and checklist, then approve.' : done ? 'This job is complete.' : job.status === 'Cancelled' ? 'This job was cancelled.' : 'Waiting on the next update.';
+                const when = [job.date && new Intl.DateTimeFormat('en-GB', {weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC'}).format(new Date(job.date + 'T12:00:00Z')), job.time && (job.end ? `${job.time}–${job.end}` : job.time)].filter(Boolean).join(' · ') || 'Date to confirm';
+                return <>
+                  <section className="panel job-hero">
+                    <div className="job-hero-top">
+                      <div><span className="eyebrow">{job.service || 'Job'}</span><h1>{job.title}</h1><p>{[job.customer, job.postcode].filter(Boolean).join(' · ')}</p></div>
+                      <div className="job-hero-badges"><Badge>{job.status}</Badge>{job.paymentStatus && has(user, 'finance.view') && <Badge>{job.paymentStatus}</Badge>}</div>
+                    </div>
+                    {!off ? <ol className="job-steps" aria-label="Job progress">{flow.map((f, k) => <li key={f} className={k < at ? 'done' : k === at ? 'current' : ''}><span>{k < at ? <Icon name="Check" size={14} /> : k + 1}</span>{f}</li>)}</ol>
+                      : <p className="notice warning">{job.status === 'Cancelled' ? 'This job is cancelled.' : 'The customer asked for a re-clean. Start the job again when the cleaner goes back.'}</p>}
+                    <dl className="job-keyfacts">
+                      <div><dt><Icon name="CalendarDays" size={16} />When</dt><dd>{when}</dd></div>
+                      <div><dt><Icon name="MapPin" size={16} />Where</dt><dd>{[job.address, job.postcode].filter(Boolean).join(', ') || 'Address to confirm'}</dd></div>
+                      <div><dt><Icon name="UserRound" size={16} />Cleaner</dt><dd>{assigneeName(job)}{job.assignmentStatus && job.cleaner ? ` · ${job.assignmentStatus === 'Offered' ? 'waiting for acceptance' : job.assignmentStatus.toLowerCase()}` : ''}{job.assignmentStatus === 'Declined' && !job.cleaner ? ` · declined by ${job.declinedBy || 'subcontractor'}${job.declineNote ? ': ' + job.declineNote : ''}` : ''}</dd></div>
+                      {money ? <div><dt><Icon name="PoundSterling" size={16} />Price</dt><dd>{gbp(m.quote)}{m.balance > 0 ? ` · ${gbp(m.balance)} to pay` : ' · paid'}</dd></div>
+                        : job.phone ? <div><dt><Icon name="Phone" size={16} />Customer</dt><dd>{job.phone}</dd></div> : null}
+                    </dl>
+                    <div className="job-nextbar">
+                      <p><Icon name="Lightbulb" size={17} /><span><b>Next step</b>{next}</span></p>
+                      <fieldset className="plain-fieldset" disabled={locked}>
+                        {canStart && button('Start job', () => patchJob({status: 'In progress'}), false, 'Play')}
+                        {canSubmit && button('Submit for review', () => patchJob({status: 'Awaiting review'}), false, 'Send')}
+                        {canApprove && button('Approve completion', () => patchJob({status: 'Completed'}), false, 'BadgeCheck')}
+                        {!done && job.status !== 'Cancelled' && has(user, 'locations.track') && ['Check in', 'Check out'].map(action => button(action, () => {
+                        if (!navigator.geolocation) { setError('This device does not support location capture.'); return; }
+                        navigator.geolocation.getCurrentPosition(position => run(() => api('/records/locations', {method: 'POST', body: {jobId: job.id, action, lat: position.coords.latitude, lng: position.coords.longitude, accuracy: position.coords.accuracy, captured: new Date(position.timestamp).toISOString()}}), `${action} location recorded.`).then(() => { if (action === 'Check out') tracking.stop(true); }), () => setError('Location permission was denied or location is unavailable.'), {enableHighAccuracy: true, timeout: 15000});
+                      }, true, action === 'Check in' ? 'LogIn' : 'LogOut'))}
+                        {!done && has(user, 'jobs.work') && button('Report an issue', () => setDrawer({kind: 'issues', jobId: job.id}), true, 'TriangleAlert')}
+                        {(has(user, 'jobs.edit') || has(user, 'jobs.assign')) && button('Edit job', () => showRecord('jobs', job), true, 'PencilLine')}
+                      </fieldset>
+                    </div>
+                    {has(user, 'locations.track') && [job.cleaner, job.supervisor].includes(user.id) && <div className="sharing-controls">
+                      <h3>Share my location</h3>
+                      <p>Share your device position while working on this job. Start the job first. Keep this workspace open; stop sharing whenever you choose.</p>
+                      {tracking.sharing?.jobId === job.id
+                        ? <button className="button secondary" onClick={() => tracking.stop()}>Stop sharing</button>
+                        : <button className="button secondary" disabled={tracking.busy || job.status !== 'In progress'} onClick={() => tracking.start(job)}>{tracking.busy ? 'Finding your location…' : 'Start sharing location'}</button>}
+                    </div>}
+                  </section>
+                </>;
+              })()}
               <div className="detail-grid">
                 <div className="detail-col">
                   <section className="panel padded">
-                    <h2>Property & assignment</h2>
-                    <div className="job-facts">
-                      <p><span><Icon name="MapPin" size={17} /></span><span><small>Address</small>{job.address}{job.postcode ? ' · ' + job.postcode : ''}</span></p>
-                      <p><span><Icon name="Clock3" size={17} /></span><span><small>Schedule</small>{job.date} · {job.time}–{job.end}</span></p>
-                      <p><span><Icon name="UserRound" size={17} /></span><span><small>Assigned to</small>{assigneeName(job)}{job.assignmentStatus && job.cleaner ? ` · ${job.assignmentStatus === 'Offered' ? 'waiting for acceptance' : job.assignmentStatus.toLowerCase()}` : ''}{job.assignmentStatus === 'Declined' && !job.cleaner ? ` · declined by ${job.declinedBy || 'subcontractor'}${job.declineNote ? ': ' + job.declineNote : ''}` : ''}</span></p>
-                    </div>
-                    <div className="job-notes"><small>Instructions</small><p>{job.notes || 'No additional instructions.'}</p></div>
-                    {(has(user, 'jobs.edit') || has(user, 'jobs.assign')) && button('Edit job & assignment', () => showRecord('jobs', job), true, 'PencilLine')}
+                    <div className="section-title"><span className="section-icon"><Icon name="NotebookPen" size={18} /></span><div><h2>Instructions</h2><p>What the cleaner needs to know before arriving.</p></div></div>
+                    <div className="job-notes"><p>{job.notes || 'No additional instructions.'}</p></div>
                   </section>
                   <section className="panel padded">
-                    <div className="section-title"><h2>Job checklist</h2><span>{(job.checklist || []).filter(Boolean).length} of {checks.length} done</span></div>
+                    <div className="section-title"><span className="section-icon"><Icon name="ListChecks" size={18} /></span><div><h2>Job checklist</h2><p>Tick each part as it is finished.</p></div><span>{(job.checklist || []).filter(Boolean).length} of {checks.length} done</span></div>
                     <div className="progress-track" role="progressbar" aria-label="Checklist progress" aria-valuemin={0} aria-valuemax={checks.length} aria-valuenow={(job.checklist || []).filter(Boolean).length}><span style={{width: `${(job.checklist || []).filter(Boolean).length / checks.length * 100}%`}} /></div>
                     <div className="checklist">
                       {checks.map((c, i) => <label key={c}><input type="checkbox" disabled={busy || locked || !has(user, 'jobs.work')} checked={!!job.checklist?.[i]} onChange={() => { const list = [...(job.checklist || Array(6).fill(false))]; list[i] = !list[i]; patchJob({checklist: list}); }} />{c}</label>)}
                     </div>
                   </section>
                   <section className="panel padded">
-                    <h2>Photo evidence</h2>
+                    <div className="section-title"><span className="section-icon"><Icon name="Camera" size={18} /></span><div><h2>Photo evidence</h2><p>Before and after photos for the customer and the review.</p></div></div>
                     {has(user, 'evidence.upload') && <PhotoUploader job={job} count={state.evidence.filter(e => e.jobId === job.id).length} disabled={locked} busy={busy} run={run} />}
                     <PhotoGallery photos={state.evidence.filter(e => e.jobId === job.id).sort((a, b) => String(a.created).localeCompare(String(b.created)))} empty="No photos uploaded for this job yet" />
+                  </section>
+                  <section className="panel padded">
+                    <div className="section-title"><span className="section-icon"><Icon name="TriangleAlert" size={18} /></span><div><h2>Issues</h2><p>Problems reported on site.</p></div></div>
+                    {state.issues.filter(i => i.jobId === job.id).map(i => <div className="notice warning" key={i.id}><strong>{i.title}</strong><p>{i.details}</p></div>)}
+                    {!state.issues.some(i => i.jobId === job.id) && <p className="muted-text">No issues reported for this job.</p>}
                   </section>
                 </div>
                 <div className="detail-col">
                   {has(user, 'finance.view') && <section className="panel padded">
-                    <h2>Price & costs</h2>
+                    <div className="section-title"><span className="section-icon"><Icon name="PoundSterling" size={18} /></span><div><h2>Price & costs</h2><p>What the customer pays and what the job costs you.</p></div></div>
                     <form onSubmit={e => { e.preventDefault(); let data; try { data = readOperationForm(e.currentTarget, 'jobs'); } catch (err) { setError(err.message); return; } run(() => api('/operations/jobs/' + job.id, {method: 'PATCH', body: {...data, version: job.version}}), 'Price and costs saved.'); }}>
                       <MoneyFields key={job.version} record={job} user={user} />
                       {has(user, 'finance.edit') && <button className="button secondary" disabled={busy}>Save price & costs</button>}
@@ -342,35 +389,13 @@ export default function LiveWorkspace() {
                       {has(user, 'jobs.edit') && <button className="button secondary" disabled={busy}>Save delivery & review</button>}
                     </form>
                   </section>}
-                  <section className="panel padded">
-                    <h2>Job actions</h2>
-                    <fieldset className="plain-fieldset" disabled={locked}>
-                    <div className="action-grid">
-                      {has(user, 'jobs.work') && button('Start job', () => patchJob({status: 'In progress'}), false, 'Play')}
-                      {has(user, 'jobs.work') && button('Submit for review', () => patchJob({status: 'Awaiting review'}), true, 'Send')}
-                      {canReview && button('Approve completion', () => patchJob({status: 'Completed'}), true, 'BadgeCheck')}
-                      {has(user, 'jobs.work') && button('Report an issue', () => setDrawer({kind: 'issues', jobId: job.id}), true, 'TriangleAlert')}
-                      {has(user, 'locations.track') && ['Check in', 'Check out'].map(action => button(action, () => {
-                        if (!navigator.geolocation) { setError('This device does not support location capture.'); return; }
-                        navigator.geolocation.getCurrentPosition(position => run(() => api('/records/locations', {method: 'POST', body: {jobId: job.id, action, lat: position.coords.latitude, lng: position.coords.longitude, accuracy: position.coords.accuracy, captured: new Date(position.timestamp).toISOString()}}), `${action} location recorded.`).then(() => { if (action === 'Check out') tracking.stop(true); }), () => setError('Location permission was denied or location is unavailable.'), {enableHighAccuracy: true, timeout: 15000});
-                      }, true, action === 'Check in' ? 'LogIn' : 'LogOut'))}
-                      {has(user, 'bookings.manage') && (has(user, 'jobs.edit') || has(user, 'jobs.delete')) && <button disabled={busy} className="button secondary" onClick={() => setRemoving(job)}><Icon name="Undo2" size={17} />Remove job (back to Bookings)</button>}
+                  {((has(user, 'bookings.manage') && (has(user, 'jobs.edit') || has(user, 'jobs.delete'))) || has(user, 'jobs.delete')) && <section className="panel padded danger-zone">
+                    <div className="section-title"><span className="section-icon"><Icon name="Settings2" size={18} /></span><div><h2>Manage this job</h2><p>Move it back to Bookings to rebook it, or delete it for good.</p></div></div>
+                    <fieldset className="plain-fieldset action-grid" disabled={locked}>
+                      {has(user, 'bookings.manage') && (has(user, 'jobs.edit') || has(user, 'jobs.delete')) && <button disabled={busy} className="button secondary" onClick={() => setRemoving(job)}><Icon name="Undo2" size={17} />Back to Bookings</button>}
                       {has(user, 'jobs.delete') && <button disabled={busy} className="button danger-outline" onClick={() => setDrawer({kind: 'delete', record: job, collection: 'jobs'})}><Icon name="Trash2" size={17} />Delete job</button>}
-                    </div>
-                    {has(user, 'locations.track') && [job.cleaner, job.supervisor].includes(user.id) && <div className="sharing-controls">
-                      <h3>Share my location</h3>
-                      <p>Share your device position while working on this job. Start the job first. Keep this workspace open; stop sharing whenever you choose.</p>
-                      {tracking.sharing?.jobId === job.id
-                        ? <button className="button secondary" onClick={() => tracking.stop()}>Stop sharing</button>
-                        : <button className="button secondary" disabled={tracking.busy || job.status !== 'In progress'} onClick={() => tracking.start(job)}>{tracking.busy ? 'Finding your location…' : 'Start sharing location'}</button>}
-                    </div>}
                     </fieldset>
-                  </section>
-                  <section className="panel padded">
-                    <h2>Issues</h2>
-                    {state.issues.filter(i => i.jobId === job.id).map(i => <div className="notice warning" key={i.id}><strong>{i.title}</strong><p>{i.details}</p></div>)}
-                    {!state.issues.some(i => i.jobId === job.id) && <p className="muted-text">No issues reported for this job.</p>}
-                  </section>
+                  </section>}
                 </div>
               </div>
             </> : <Empty text="Job not found or access denied." hint="Return to the job list and choose another job." icon="SearchX" />)}
