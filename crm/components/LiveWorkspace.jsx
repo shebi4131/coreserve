@@ -8,6 +8,7 @@ import {nav, checks} from '../lib/demo';
 import {explicit, has, pagePermission} from '../lib/permissions.mjs';
 import RoleAccess from './RoleAccess';
 import LocationBoard from './LocationBoard';
+import CleanerMap from './CleanerMap';
 import {useToast} from './Toaster';
 import {useTracking} from './TrackingProvider';
 import OperationsPage from './OperationsPage';
@@ -40,7 +41,7 @@ const today = () => new Date().toLocaleDateString('en-CA', {timeZone: 'Europe/Lo
 const navGroups = [
   ['Leads', ['leads', 'enquiries', 'pipeline', 'followups', 'lead-reports']],
   ['Quotes → Bookings → Jobs', ['quotes', 'bookings', 'jobs', 'invoices']],
-  ['Jobs & delivery', ['dashboard', 'schedule', 'tracker', 'locations', 'reports']],
+  ['Jobs & delivery', ['dashboard', 'schedule', 'tracker', 'locations', 'cleaner-map', 'reports']],
   ['Customers & messages', ['customers', 'templates']],
   ['Subcontractor portal', ['portal-jobs']],
   ['Contractor portal', ['portal-requests', 'portal-new']],
@@ -449,6 +450,7 @@ export default function LiveWorkspace() {
             {page === 'tracker' && <JobTracker state={state} user={user} busy={busy} refresh={refresh} onPatch={(j, changes) => run(() => api(`/records/jobs/${j.id}`, {method: 'PATCH', body: {...j, ...changes}}), 'Job updated.')} />}
 
             {page === 'locations' && <LocationBoard jobs={state.jobs} team={state.team} locations={state.locations} canClear={has(user, 'locations.view')} />}
+            {page === 'cleaner-map' && <CleanerMap state={state} user={user} run={run} busy={busy} />}
             {page === 'reports' && <OperationsReports state={state} user={user} />}
             {page === 'access' && <RoleAccess user={user} roles={state.roles} team={state.team} refresh={refresh} />}
 

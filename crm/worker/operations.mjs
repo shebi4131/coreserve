@@ -25,6 +25,9 @@ export function normalizeOperation(kind,b,existing={},u={owner:true}){
   data.outreachStatus=choice(b.outreachStatus??data.outreachStatus,outreachStatuses,'Pending');for(const key of ['contactedDate','followupDate'])if(key in b)data[key]=date(b[key]);if('jobsReferred' in b)data.jobsReferred=number(b.jobsReferred);
  }else if(kind==='cleaners'){
   set(['name','phone','email','coverage','travel','skills']);if(!data.name)deny('Cleaner name is required.',400);
+  // Base postcode and travel range place the cleaner on the Cleaner map.
+  if('basePostcode' in b){const pc=t(b.basePostcode,10).toUpperCase().replace(/\s+/g,'');if(pc&&!/^[A-Z]{1,2}\d[A-Z\d]?(\d[A-Z]{2})?$/.test(pc))deny('Enter a UK postcode, for example PR1 5NS or PR1.',400);data.basePostcode=pc.length>4&&/\d[A-Z]{2}$/.test(pc)?pc.slice(0,-3)+' '+pc.slice(-3):pc;}
+  if('travelMiles' in b)data.travelMiles=number(b.travelMiles,100);
   for(const key of sensitiveCleanerFields)if(key in b){need(u,'cleaners.sensitive');data[key]=t(b[key],2000);}
   if('availability' in b){data.availability={};for(const day of days){const values=b.availability?.[day]||[];if(!Array.isArray(values)||values.some(s=>!slots.includes(s)))deny('Choose valid availability slots.',400);data.availability[day]=[...new Set(values)];}}
   if('appliedDate' in b)data.appliedDate=date(b.appliedDate);data.cleanerStatus=choice(b.cleanerStatus??data.cleanerStatus,cleanerStatuses,'Available');if('jobsCompleted' in b)data.jobsCompleted=number(b.jobsCompleted);financeFields(u,b,existing,data,['hourlyRatePence']);
